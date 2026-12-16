@@ -41,6 +41,8 @@ export default function DomainVoiceInterview({
   const [interviewId, setInterviewId] = useState<string | null>(null);
   const [assessing, setAssessing] = useState(false);
   const [assessment, setAssessment] = useState<Assessment | null>(null);
+  const [activeContext, setActiveContext] = useState({ specialization, industry });
+  const displayContext = status === "idle" ? { specialization, industry } : activeContext;
 
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -78,6 +80,8 @@ export default function DomainVoiceInterview({
   }
 
   async function startInterview() {
+    const selectedContext = { specialization, industry };
+    setActiveContext(selectedContext);
     setError("");
     setAssessment(null);
     setTranscript([]);
@@ -90,7 +94,7 @@ export default function DomainVoiceInterview({
         fetch("/api/interviews/domain/token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ specialization, industry }),
+          body: JSON.stringify(selectedContext),
         }),
         navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -237,7 +241,7 @@ export default function DomainVoiceInterview({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold text-slate-900">Live domain practice interview</h3>
-          <p className="mt-1 text-sm text-slate-500">Adaptive questions for {specialization} in the {industry} industry track.</p>
+          <p className="mt-1 text-sm text-slate-500">Adaptive questions for {displayContext.specialization} in the {displayContext.industry} industry track.</p>
         </div>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${status === "live" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
           {status === "live" ? "Live" : status === "connecting" ? "Connecting" : status === "ending" ? "Saving" : status === "ended" ? "Ended" : "Ready"}
@@ -261,7 +265,7 @@ export default function DomainVoiceInterview({
 
       {assessment && <div className="mt-6 space-y-5 border-t border-slate-200 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div><p className="text-sm font-semibold text-slate-500">Domain practice readiness indicator</p><p className="mt-1 text-xs text-slate-400">{specialization} · {industry} · Practice feedback only</p></div>
+          <div><p className="text-sm font-semibold text-slate-500">Domain practice readiness indicator</p><p className="mt-1 text-xs text-slate-400">{displayContext.specialization} · {displayContext.industry} · Practice feedback only</p></div>
           <div className="text-right"><span className="text-4xl font-bold text-indigo-700">{assessment.overall_score}</span><span className="text-sm text-slate-500"> / 100</span></div>
         </div>
         <p className="text-sm leading-6 text-slate-700">{assessment.feedback}</p>
