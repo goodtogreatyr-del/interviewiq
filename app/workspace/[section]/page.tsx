@@ -1,5 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
 import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, CheckCircle2, Clock3, GraduationCap, LockKeyhole, Settings, ShieldCheck, Users, Video } from "lucide-react";
+
+export const dynamic = "force-dynamic";
 
 const sections: Record<string, { title: string; subtitle: string; icon: React.ElementType; items: { title: string; description: string; status: string }[] }> = {
   students: { title: "Students", subtitle: "Explore the student roster workspace.", icon: Users, items: [{ title: "Student directory", description: "Search, filter, and review enrolled students by batch and specialization.", status: "Planned" }, { title: "Student profiles", description: "View authorized interview history, feedback, and readiness trends.", status: "Planned" }, { title: "Bulk import", description: "Prepare a validated CSV workflow for college student enrollment.", status: "Planned" }] },
@@ -13,6 +17,26 @@ const sections: Record<string, { title: string; subtitle: string; icon: React.El
 
 export default async function WorkspaceSection({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
+
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) redirect("/login");
+
+  const { data: memberships, error: membershipError } = await supabase
+    .from("college_memberships")
+    .select("college_id, role")
+    .eq("user_id", user.id)
+    .in("role", ["college_admin", "placement_head", "placement_staff"])
+    .limit(2);
+
+  if (membershipError || !memberships?.length) {
+    return <main className="grid min-h-screen place-items-center bg-slate-50 p-6"><section className="max-w-lg rounded-2xl border border-slate-200 bg-white p-8"><h1 className="text-xl font-bold text-slate-900">Placement workspace unavailable</h1><p className="mt-2 text-sm leading-6 text-slate-600">An active placement-team membership is required to view this workspace.</p><Link href="/login" className="mt-5 inline-flex rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Return to login</Link></section></main>;
+  }
+
+  if (memberships.length > 1) {
+    return <main className="grid min-h-screen place-items-center bg-slate-50 p-6"><section className="max-w-lg rounded-2xl border border-amber-200 bg-white p-8"><h1 className="text-xl font-bold text-slate-900">Choose an institution</h1><p className="mt-2 text-sm leading-6 text-slate-600">This account is linked to more than one college. An institution switcher is required before opening a workspace, so institutional data is never combined accidentally.</p><Link href="/workspace/overview" className="mt-5 inline-flex rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Return to overview</Link></section></main>;
+  }
+
   const data = sections[section];
   if (!data) return <main className="min-h-screen bg-slate-50 p-8"><div className="mx-auto max-w-3xl rounded-2xl bg-white p-8"><h1 className="text-2xl font-bold">Page not found</h1><Link href="/workspace/overview" className="mt-4 inline-flex text-indigo-600">Return to overview</Link></div></main>;
   const Icon = data.icon;
