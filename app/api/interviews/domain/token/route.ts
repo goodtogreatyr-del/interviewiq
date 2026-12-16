@@ -26,6 +26,7 @@ const INDUSTRIES = [
 type DomainRequest = {
   specialization?: string;
   industry?: string;
+  consentAccepted?: boolean;
 };
 
 export async function POST(request: Request) {
@@ -41,6 +42,10 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "A valid interview setup is required." }, { status: 400 });
+  }
+
+  if (body.consentAccepted !== true) {
+    return NextResponse.json({ error: "Please accept the interview consent before starting." }, { status: 400 });
   }
 
   const specialization = typeof body.specialization === "string" ? body.specialization.trim() : "";
@@ -143,6 +148,7 @@ Assess only relevant answer content and reasoning. Do not infer ability from acc
     const { data: interviewId, error: sessionError } = await supabase.rpc("start_domain_interview_session", {
       p_specialization: specialization,
       p_industry: industry,
+      p_consent_policy_version: "student-interview-consent-v1",
     });
 
     if (sessionError || !interviewId) {
