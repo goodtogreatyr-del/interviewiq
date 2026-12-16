@@ -12,6 +12,7 @@ export default function StudentPortal() {
   const [track, setTrack] = useState<"hr" | "domain">("hr");
   const [specialization, setSpecialization] = useState("Finance");
   const [industry, setIndustry] = useState("Banking");
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-5 py-8 md:px-10">
@@ -34,6 +35,17 @@ export default function StudentPortal() {
           </div>
         </section>
 
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
+          <div className="flex items-start gap-3">
+            <input id="interview-consent" type="checkbox" checked={consentAccepted} onChange={(event) => setConsentAccepted(event.target.checked)} className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <div>
+              <label htmlFor="interview-consent" className="text-sm font-semibold text-slate-900">Consent to interview audio processing and report storage</label>
+              <p className="mt-2 text-sm leading-6 text-slate-600">The voice service processes your live audio to conduct the interview. INTERVIEWIQ stores the text transcript and practice assessment in your college workspace. Authorized college placement personnel may access records according to their assigned permissions and your institution’s policies. You can stop the interview at any time. These assessments support practice and are not hiring decisions.</p>
+              <p className="mt-2 text-xs leading-5 text-slate-400">Please review your institution’s privacy notice and retention rules before continuing. Your consent is recorded with each interview session.</p>
+            </div>
+          </div>
+        </section>
+
         {track === "domain" && <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
           <div className="grid gap-4 md:grid-cols-2">
             <div><label htmlFor="specialization" className="text-sm font-semibold text-slate-800">MBA specialization</label><select id="specialization" value={specialization} onChange={(event) => setSpecialization(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"><option>Finance</option><option>Marketing</option><option>Human Resources</option><option>Operations</option><option>Business Analytics</option><option>Strategy & Consulting</option></select></div>
@@ -42,7 +54,7 @@ export default function StudentPortal() {
           <p className="mt-3 text-xs leading-5 text-slate-400">Your chosen specialization and industry are saved with this practice session so the assessment uses the correct context.</p>
         </section>}
 
-        {track === "hr" ? <><HrVoiceInterview /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} /><DomainReportHistory /></>}
+        {track === "hr" ? <><HrVoiceInterview consentAccepted={consentAccepted} /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} consentAccepted={consentAccepted} /><DomainReportHistory /></>}
 
         <footer className="mt-8 text-center text-xs text-slate-400">INTERVIEWIQ · Student practice workspace</footer>
       </div>
