@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 const SPECIALIZATIONS = [
   "Finance",
   "Marketing",
+  "Sales & Distribution",
   "Human Resources",
   "Operations",
   "Business Analytics",
@@ -94,7 +95,12 @@ Candidate context:
 - Industry track: ${industry}
 
 INTERVIEW OBJECTIVE
-Evaluate applied business understanding for the selected specialization and industry. Conduct a realistic, supportive but professionally challenging interview. Ask exactly one question at a time and wait for the candidate's complete answer. Start with a concise welcome and a relevant opening question. Over the interview, explore:
+Evaluate applied business understanding for the selected specialization and industry. Conduct a realistic, supportive but professionally challenging interview. Ask exactly one question at a time and wait for the candidate's complete answer. Start with a concise welcome and a relevant opening question.
+
+SPECIALIZATION-SPECIFIC FOCUS
+When the selected specialization is Sales & Distribution, explore sales strategy and planning, segmentation and territory design, route-to-market choices, channel strategy, distributor and dealer management, retail execution, sales-force effectiveness, demand forecasting, trade promotions, pricing and negotiation, channel conflict, customer acquisition and retention, revenue and margin drivers, working capital, and relevant sales/distribution KPIs. Use realistic MBA-level situations and ask the candidate to explain assumptions and trade-offs. Tailor examples to the selected industry and do not assume every industry uses the same channel model.
+
+Over the interview, explore:
 1. Core concepts and frameworks relevant to the selected MBA specialization.
 2. How the candidate applies those concepts to practical business decisions.
 3. Analytical reasoning, data interpretation, assumptions, and trade-offs.
