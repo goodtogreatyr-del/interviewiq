@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, BriefcaseBusiness, CheckCircle2, Clock3, GraduationCap, Mic, ShieldCheck, Sparkles } from "lucide-react";
 import HrVoiceInterview from "./hr-voice-interview";
+import HrReportHistory from "./hr-report-history";
 
 export default function StudentPortal() {
   const [track, setTrack] = useState<"hr" | "domain">("hr");
@@ -32,7 +33,7 @@ export default function StudentPortal() {
 
         {track === "domain" && <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6"><label htmlFor="specialization" className="text-sm font-semibold text-slate-800">Choose your MBA specialization</label><select id="specialization" value={specialization} onChange={(event) => setSpecialization(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500 md:max-w-sm"><option>Finance</option><option>Marketing</option><option>Human Resources</option><option>Operations</option><option>Business Analytics</option><option>Strategy & Consulting</option></select><p className="mt-2 text-xs text-slate-400">Industry tracks will be configured by your college.</p></section>}
 
-        {track === "hr" ? <HrVoiceInterview /> : <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
+        {track === "hr" ? <><HrVoiceInterview /><HrReportHistory /></> : <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
           <div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 text-emerald-600" size={20} /><div><h3 className="font-semibold text-slate-900">Before you begin</h3><p className="mt-1 text-sm leading-6 text-slate-500">Domain interviews will be enabled after the HR voice interview milestone is tested.</p></div></div>
           <button disabled className="mt-6 inline-flex cursor-not-allowed items-center gap-2 rounded-xl bg-indigo-300 px-5 py-3 text-sm font-semibold text-white"><Mic size={17}/> Domain interview coming next <ArrowRight size={16}/></button>
         </section>}
