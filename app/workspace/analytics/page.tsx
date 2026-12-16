@@ -17,7 +17,7 @@ import { createClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 type TypeScore = { interview_type: string; report_count: number; average_score: number | null };
-type CompetencyScore = { competency: string; assessment_count: number; average_score: number | null };
+type CompetencyScore = { interview_type: "HR" | "DOMAIN"; competency: string; assessment_count: number; average_score: number | null };
 type GroupScore = { specialization?: string; batch_name?: string; report_count: number; average_score: number | null };
 type TrendPoint = { month: string; report_count: number; average_score: number | null };
 type AnalyticsRow = {
@@ -172,6 +172,10 @@ export default async function PlacementAnalyticsPage() {
   const competencies = [...(analytics.competency_scores ?? [])].sort(
     (a, b) => Number(a.average_score ?? 0) - Number(b.average_score ?? 0)
   );
+  const competencyGroups = [
+    { interviewType: "HR", label: "HR interview competencies", items: competencies.filter((item) => item.interview_type === "HR") },
+    { interviewType: "DOMAIN", label: "Domain interview competencies", items: competencies.filter((item) => item.interview_type === "DOMAIN") },
+  ].filter((group) => group.items.length > 0);
   const monthly = analytics.monthly_trend ?? [];
   const trendMax = Math.max(1, ...monthly.map((point) => Number(point.report_count ?? 0)));
   const hasReports = Number(analytics.report_count) > 0;
@@ -219,10 +223,17 @@ export default async function PlacementAnalyticsPage() {
         <div className="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div><h2 className="font-bold text-slate-900">Competency indicators</h2><p className="mt-1 text-sm text-slate-500">Average rubric scores from saved assessments · out of 100</p></div>
-            {hasReports && competencies.length ? (
-              <div className="mt-7 space-y-5">
-                {competencies.map((item) => (
-                  <ScoreBar key={item.competency} label={COMPETENCY_LABELS[item.competency] ?? item.competency.replaceAll("_", " ")} score={item.average_score} note={`${Number(item.assessment_count).toLocaleString("en-IN")} assessments`} />
+            {hasReports && competencyGroups.length ? (
+              <div className="mt-7 space-y-7">
+                {competencyGroups.map((group) => (
+                  <div key={group.interviewType}>
+                    <h3 className="mb-4 text-sm font-semibold text-slate-800">{group.label}</h3>
+                    <div className="space-y-5">
+                      {group.items.map((item) => (
+                        <ScoreBar key={item.competency} label={COMPETENCY_LABELS[item.competency] ?? item.competency.replaceAll("_", " ")} score={item.average_score} note={`${Number(item.assessment_count).toLocaleString("en-IN")} assessments`} />
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             ) : <EmptyPanel>Competency indicators will appear after students complete assessed practice interviews.</EmptyPanel>}
