@@ -154,10 +154,18 @@ Use the eight rubric dimensions, each scored 0-100. Score conservatively and con
 
     const assessment = JSON.parse(outputText);
     const scoreValues = Object.values(assessment.rubric_scores) as number[];
-    const expectedAverage = Math.round(scoreValues.reduce((sum, score) => sum + score, 0) / scoreValues.length);
-    if (scoreValues.length !== 8 || assessment.overall_score !== expectedAverage) {
-      return NextResponse.json({ error: "The assessment failed its score-consistency check. Please try again." }, { status: 502 });
+    if (
+      scoreValues.length !== 8 ||
+      scoreValues.some((score) => !Number.isInteger(score) || score < 0 || score > 100)
+    ) {
+      return NextResponse.json({ error: "The assessment returned invalid competency scores. Please try again." }, { status: 502 });
     }
+
+    // Calculate the overall score on the server so model arithmetic differences
+    // cannot reject an otherwise valid evidence-based assessment.
+    assessment.overall_score = Math.round(
+      scoreValues.reduce((sum, score) => sum + score, 0) / scoreValues.length
+    );
 
     const { data: reportId, error: saveError } = await supabase.rpc("save_hr_assessment_report", {
       p_interview_id: interview.id,
