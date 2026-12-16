@@ -158,6 +158,18 @@ export default function HrVoiceInterview() {
     }
   }
 
+  function startAnotherInterview() {
+    if (status !== "ended" || assessing) return;
+    interviewIdRef.current = null;
+    transcriptWritesRef.current = Promise.resolve();
+    setInterviewId(null);
+    setTranscript([]);
+    setAssessment(null);
+    setError("");
+    setMuted(false);
+    setStatus("idle");
+  }
+
   async function generateAssessment() {
     if (!interviewId) return;
     setError("");
@@ -171,6 +183,7 @@ export default function HrVoiceInterview() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not generate the assessment.");
       setAssessment(data.assessment);
+      window.dispatchEvent(new Event("interviewiq:hr-report-saved"));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Assessment generation failed.");
     } finally {
@@ -194,7 +207,7 @@ export default function HrVoiceInterview() {
       {status === "connecting" && <p className="mt-5 text-sm text-slate-600">Connecting securely to the voice interviewer…</p>}
       {status === "live" && <div className="mt-5 flex flex-wrap gap-3"><button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17}/> : <Mic size={17}/>} {muted ? "Unmute microphone" : "Mute microphone"}</button><button onClick={endInterview} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white"><PhoneOff size={17}/> End interview</button><span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17}/> Speak naturally; you can interrupt the interviewer.</span></div>}
       {status === "ending" && <p className="mt-5 text-sm text-slate-600">Saving the final transcript entries and completing your interview…</p>}
-      {status === "ended" && <div className="mt-5"><p className="text-sm text-slate-600">Your interview has ended. The transcript save has been processed. Generate your practice assessment when ready.</p><button onClick={generateAssessment} disabled={assessing || !!assessment} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Sparkles size={17}/>{assessing ? "Generating assessment…" : assessment ? "Assessment generated" : "Generate my HR assessment"}</button></div>}
+      {status === "ended" && <div className="mt-5"><p className="text-sm text-slate-600">Your interview has ended. The transcript save has been processed. Generate your practice assessment when ready.</p><div className="mt-4 flex flex-wrap gap-3"><button onClick={generateAssessment} disabled={assessing || !!assessment} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Sparkles size={17}/>{assessing ? "Generating assessment…" : assessment ? "Assessment generated" : "Generate my HR assessment"}</button><button onClick={startAnotherInterview} disabled={assessing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Start another interview</button></div></div>}
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       {assessment && <div className="mt-6 space-y-5 border-t border-slate-200 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm font-semibold text-slate-500">HR interview readiness indicator</p><p className="mt-1 text-xs text-slate-400">Practice feedback only · Not a hiring decision</p></div><div className="text-right"><span className="text-4xl font-bold text-indigo-700">{assessment.overall_score}</span><span className="text-sm text-slate-500"> / 100</span></div></div>
