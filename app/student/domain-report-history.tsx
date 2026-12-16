@@ -1,0 +1,115 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { FileText, RefreshCw } from "lucide-react";
+
+type DomainContext = { specialization?: string; industry?: string };
+type InterviewRelation = {
+  interview_type: string;
+  interview_context: DomainContext | null;
+} | Array<{
+  interview_type: string;
+  interview_context: DomainContext | null;
+}> | null;
+
+type Report = {
+  id: string;
+  interview_id: string;
+  overall_score: number;
+  rubric_scores: Record<string, number>;
+  feedback: string;
+  strengths: string[];
+  improvement_areas: string[];
+  evidence: { competency: string; quote: string; interpretation: string }[];
+  recommendations: string[];
+  assessment_version: string;
+  created_at: string;
+  interview_sessions: InterviewRelation;
+};
+
+const labels: Record<string, string> = {
+  conceptual_knowledge: "Conceptual knowledge",
+  business_application: "Business application",
+  analytical_reasoning: "Analytical reasoning",
+  problem_solving: "Problem-solving",
+  industry_awareness: "Industry awareness",
+  commercial_judgment: "Commercial judgment",
+  communication_clarity: "Communication clarity",
+  ethical_business_judgment: "Ethical business judgment",
+};
+
+function contextFromRelation(relation: InterviewRelation): DomainContext {
+  const value = Array.isArray(relation) ? relation[0] : relation;
+  return value?.interview_context ?? {};
+}
+
+export default function DomainReportHistory() {
+  const [reports, setReports] = useState<Report[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function loadReports() {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/interviews/domain/reports", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not load saved domain reports.");
+      setReports(Array.isArray(data.reports) ? data.reports : []);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not load saved domain reports.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadReports(); }, []);
+
+  return (
+    <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900"><FileText size={19} className="text-indigo-600" /> My Domain assessment history</h2>
+          <p className="mt-1 text-sm text-slate-500">Your saved specialization and industry practice reports.</p>
+        </div>
+        <button onClick={() => void loadReports()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} /> Refresh</button>
+      </div>
+
+      {loading && <p className="mt-5 text-sm text-slate-500">Loading your saved domain reports…</p>}
+      {error && <p role="alert" className="mt-5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {!loading && !error && reports.length === 0 && <p className="mt-5 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">No saved Domain assessments yet. Complete a domain practice interview and generate your first report.</p>}
+
+      <div className="mt-5 space-y-4">
+        {reports.map((report) => {
+          const context = contextFromRelation(report.interview_sessions);
+          return (
+            <article key={report.id} className="rounded-xl border border-slate-200 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-slate-900">Domain practice assessment</p>
+                  <p className="mt-1 text-xs text-slate-500">{context.specialization ?? "MBA"} · {context.industry ?? "Industry not specified"}</p>
+                  <p className="mt-1 text-xs text-slate-400">{new Date(report.created_at).toLocaleString()}</p>
+                </div>
+                <div className="text-right"><p className="text-2xl font-bold text-indigo-700">{Math.round(Number(report.overall_score))}<span className="text-sm font-medium text-slate-400"> / 100</span></p><p className="text-xs text-slate-500">Practice indicator</p></div>
+              </div>
+              <p className="mt-3 text-sm leading-6 text-slate-700">{report.feedback}</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-800">Competency scores</h3>
+                  <ul className="mt-2 space-y-1">{Object.entries(report.rubric_scores ?? {}).map(([key, score]) => <li key={key} className="flex justify-between gap-3 text-sm text-slate-600"><span>{labels[key] ?? key}</span><strong className="text-slate-800">{score}/100</strong></li>)}</ul>
+                </div>
+                <div className="space-y-3">
+                  <div><h3 className="text-sm font-semibold text-slate-800">Strengths</h3><ul className="mt-1 list-disc pl-5 text-sm text-slate-600">{(report.strengths ?? []).map((item, index) => <li key={index}>{item}</li>)}</ul></div>
+                  <div><h3 className="text-sm font-semibold text-slate-800">Areas to improve</h3><ul className="mt-1 list-disc pl-5 text-sm text-slate-600">{(report.improvement_areas ?? []).map((item, index) => <li key={index}>{item}</li>)}</ul></div>
+                  <div><h3 className="text-sm font-semibold text-slate-800">Recommended next steps</h3><ul className="mt-1 list-disc pl-5 text-sm text-slate-600">{(report.recommendations ?? []).map((item, index) => <li key={index}>{item}</li>)}</ul></div>
+                </div>
+              </div>
+              {report.evidence?.length > 0 && <div className="mt-4"><h3 className="text-sm font-semibold text-slate-800">Transcript evidence</h3><div className="mt-2 space-y-2">{report.evidence.slice(0, 4).map((item, index) => <blockquote key={index} className="rounded-lg bg-slate-50 p-3 text-sm"><p className="font-semibold text-slate-700">{labels[item.competency] ?? item.competency}</p><p className="mt-1 italic text-slate-600">“{item.quote}”</p><p className="mt-1 text-slate-500">{item.interpretation}</p></blockquote>)}</div></div>}
+              <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-400">Practice feedback only · Not a hiring decision · Report version {report.assessment_version}</p>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
