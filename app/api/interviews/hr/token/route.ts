@@ -91,10 +91,17 @@ Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do
       return NextResponse.json({ error: "Could not start the voice interview. Please try again shortly." }, { status: 502 });
     }
 
+    const { data: interviewId, error: sessionError } = await supabase.rpc("start_hr_interview_session");
+    if (sessionError || !interviewId) {
+      console.error("HR interview session creation failed:", sessionError);
+      return NextResponse.json({ error: "Your interview session could not be saved. Please try again." }, { status: 500 });
+    }
+
     return NextResponse.json({
       clientSecret: data.value,
       expiresAt: data.expires_at,
       studentName: profile.full_name,
+      interviewId,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Realtime token creation failed:", error);
