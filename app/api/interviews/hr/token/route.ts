@@ -5,7 +5,18 @@ import { createClient } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function POST() {
+export async function POST(request: Request) {
+  let body: { consentAccepted?: boolean };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Please review and accept the interview consent before starting." }, { status: 400 });
+  }
+
+  if (body.consentAccepted !== true) {
+    return NextResponse.json({ error: "Please accept the interview consent before starting." }, { status: 400 });
+  }
+
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
 
@@ -91,7 +102,9 @@ Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do
       return NextResponse.json({ error: "Could not start the voice interview. Please try again shortly." }, { status: 502 });
     }
 
-    const { data: interviewId, error: sessionError } = await supabase.rpc("start_hr_interview_session");
+    const { data: interviewId, error: sessionError } = await supabase.rpc("start_hr_interview_session", {
+      p_consent_policy_version: "student-interview-consent-v1",
+    });
     if (sessionError || !interviewId) {
       console.error("HR interview session creation failed:", sessionError);
       return NextResponse.json({ error: "Your interview session could not be saved. Please try again." }, { status: 500 });
