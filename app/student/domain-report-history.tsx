@@ -63,7 +63,12 @@ export default function DomainReportHistory() {
     }
   }
 
-  useEffect(() => { void loadReports(); }, []);
+  useEffect(() => {
+    void loadReports();
+    const handleSaved = () => { void loadReports(); };
+    window.addEventListener("interviewiq:domain-report-saved", handleSaved);
+    return () => window.removeEventListener("interviewiq:domain-report-saved", handleSaved);
+  }, []);
 
   return (
     <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
