@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, BriefcaseBusiness, CheckCircle2, Clock3, GraduationCap, Mic, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, BriefcaseBusiness, CheckCircle2, Clock3, GraduationCap, Sparkles } from "lucide-react";
 import HrVoiceInterview from "./hr-voice-interview";
 import HrReportHistory from "./hr-report-history";
+import DomainVoiceInterview from "./domain-voice-interview";
+import DomainReportHistory from "./domain-report-history";
 
 export default function StudentPortal() {
   const [track, setTrack] = useState<"hr" | "domain">("hr");
   const [specialization, setSpecialization] = useState("Finance");
+  const [industry, setIndustry] = useState("Banking");
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-5 py-8 md:px-10">
@@ -16,7 +19,7 @@ export default function StudentPortal() {
         <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-indigo-600"><ArrowLeft size={16} /> Placement dashboard</Link>
         <header className="mt-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-600 text-white"><GraduationCap size={23} /></div><div><div className="text-lg font-extrabold tracking-tight text-slate-900">INTERVIEW<span className="text-indigo-600">IQ</span></div><div className="text-xs text-slate-400">Student interview practice</div></div></div>
-          <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600">MBA Student · Demo preview</div>
+          <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600">MBA Student workspace</div>
         </header>
 
         <section className="mt-10 rounded-3xl bg-slate-900 p-7 text-white md:p-10">
@@ -24,20 +27,24 @@ export default function StudentPortal() {
         </section>
 
         <section className="mt-8">
-          <div className="mb-4"><h2 className="text-xl font-bold text-slate-900">Choose your interview</h2><p className="mt-1 text-sm text-slate-500">Select a practice track to preview the interview setup.</p></div>
+          <div className="mb-4"><h2 className="text-xl font-bold text-slate-900">Choose your interview</h2><p className="mt-1 text-sm text-slate-500">Choose a practice track to begin your interview.</p></div>
           <div className="grid gap-4 md:grid-cols-2">
-            <button onClick={() => setTrack("hr")} className={`rounded-2xl border bg-white p-6 text-left shadow-sm transition ${track === "hr" ? "border-indigo-500 ring-2 ring-indigo-100" : "border-slate-200 hover:border-indigo-200"}`}><div className="flex items-center justify-between"><div className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><BriefcaseBusiness size={21} /></div>{track === "hr" && <CheckCircle2 className="text-indigo-600" size={20} />}</div><h3 className="mt-5 text-lg font-bold text-slate-900">HR Interview</h3><p className="mt-2 text-sm leading-6 text-slate-500">Self-introduction, strengths, teamwork, leadership, conflict resolution, and career goals.</p><div className="mt-5 flex items-center gap-4 text-xs font-medium text-slate-400"><span className="flex items-center gap-1"><Clock3 size={14} /> 15–20 min</span><span className="flex items-center gap-1"><BookOpen size={14} /> Behavioral</span></div></button>
-            <button onClick={() => setTrack("domain")} className={`rounded-2xl border bg-white p-6 text-left shadow-sm transition ${track === "domain" ? "border-indigo-500 ring-2 ring-indigo-100" : "border-slate-200 hover:border-indigo-200"}`}><div className="flex items-center justify-between"><div className="grid h-11 w-11 place-items-center rounded-xl bg-violet-50 text-violet-600"><BookOpen size={21} /></div>{track === "domain" && <CheckCircle2 className="text-indigo-600" size={20} />}</div><h3 className="mt-5 text-lg font-bold text-slate-900">Domain Interview</h3><p className="mt-2 text-sm leading-6 text-slate-500">Specialization and industry-focused questions to explore applied business knowledge.</p><div className="mt-5 flex items-center gap-4 text-xs font-medium text-slate-400"><span className="flex items-center gap-1"><Clock3 size={14} /> 20–25 min</span><span className="flex items-center gap-1"><BookOpen size={14} /> Subject knowledge</span></div></button>
+            <button onClick={() => setTrack("hr")} aria-pressed={track === "hr"} className={`rounded-2xl border bg-white p-6 text-left shadow-sm transition ${track === "hr" ? "border-indigo-500 ring-2 ring-indigo-100" : "border-slate-200 hover:border-indigo-200"}`}><div className="flex items-center justify-between"><div className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><BriefcaseBusiness size={21} /></div>{track === "hr" && <CheckCircle2 className="text-indigo-600" size={20} />}</div><h3 className="mt-5 text-lg font-bold text-slate-900">HR Interview</h3><p className="mt-2 text-sm leading-6 text-slate-500">Self-introduction, strengths, teamwork, leadership, conflict resolution, and career goals.</p><div className="mt-5 flex items-center gap-4 text-xs font-medium text-slate-400"><span className="flex items-center gap-1"><Clock3 size={14} /> 15–20 min</span><span className="flex items-center gap-1"><BookOpen size={14} /> Behavioral</span></div></button>
+            <button onClick={() => setTrack("domain")} aria-pressed={track === "domain"} className={`rounded-2xl border bg-white p-6 text-left shadow-sm transition ${track === "domain" ? "border-indigo-500 ring-2 ring-indigo-100" : "border-slate-200 hover:border-indigo-200"}`}><div className="flex items-center justify-between"><div className="grid h-11 w-11 place-items-center rounded-xl bg-violet-50 text-violet-600"><BookOpen size={21} /></div>{track === "domain" && <CheckCircle2 className="text-indigo-600" size={20} />}</div><h3 className="mt-5 text-lg font-bold text-slate-900">Domain Interview</h3><p className="mt-2 text-sm leading-6 text-slate-500">Specialization and industry-focused questions covering concepts, business cases, analytical reasoning, and commercial judgment.</p><div className="mt-5 flex items-center gap-4 text-xs font-medium text-slate-400"><span className="flex items-center gap-1"><Clock3 size={14} /> 20–25 min</span><span className="flex items-center gap-1"><BookOpen size={14} /> Applied business knowledge</span></div></button>
           </div>
         </section>
 
-        {track === "domain" && <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6"><label htmlFor="specialization" className="text-sm font-semibold text-slate-800">Choose your MBA specialization</label><select id="specialization" value={specialization} onChange={(event) => setSpecialization(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500 md:max-w-sm"><option>Finance</option><option>Marketing</option><option>Human Resources</option><option>Operations</option><option>Business Analytics</option><option>Strategy & Consulting</option></select><p className="mt-2 text-xs text-slate-400">Industry tracks will be configured by your college.</p></section>}
-
-        {track === "hr" ? <><HrVoiceInterview /><HrReportHistory /></> : <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
-          <div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 text-emerald-600" size={20} /><div><h3 className="font-semibold text-slate-900">Before you begin</h3><p className="mt-1 text-sm leading-6 text-slate-500">Domain interviews will be enabled after the HR voice interview milestone is tested.</p></div></div>
-          <button disabled className="mt-6 inline-flex cursor-not-allowed items-center gap-2 rounded-xl bg-indigo-300 px-5 py-3 text-sm font-semibold text-white"><Mic size={17}/> Domain interview coming next <ArrowRight size={16}/></button>
+        {track === "domain" && <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div><label htmlFor="specialization" className="text-sm font-semibold text-slate-800">MBA specialization</label><select id="specialization" value={specialization} onChange={(event) => setSpecialization(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"><option>Finance</option><option>Marketing</option><option>Human Resources</option><option>Operations</option><option>Business Analytics</option><option>Strategy & Consulting</option></select></div>
+            <div><label htmlFor="industry" className="text-sm font-semibold text-slate-800">Industry track</label><select id="industry" value={industry} onChange={(event) => setIndustry(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"><option>Banking</option><option>FMCG</option><option>Information Technology</option><option>E-commerce</option><option>Manufacturing</option><option>Consulting</option></select></div>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-slate-400">Your chosen specialization and industry are saved with this practice session so the assessment uses the correct context.</p>
         </section>}
-        <footer className="mt-8 text-center text-xs text-slate-400">INTERVIEWIQ · Student portal preview</footer>
+
+        {track === "hr" ? <><HrVoiceInterview /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} /><DomainReportHistory /></>}
+
+        <footer className="mt-8 text-center text-xs text-slate-400">INTERVIEWIQ · Student practice workspace</footer>
       </div>
     </main>
   );
