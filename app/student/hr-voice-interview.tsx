@@ -25,11 +25,23 @@ export default function HrVoiceInterview() {
     setError("");
     setStatus("connecting");
     try {
-      const tokenResponse = await fetch("/api/interviews/hr/token", { method: "POST" });
+      // Request microphone access immediately while the server creates the short-lived session credential.
+      // Running both tasks together avoids making the student wait for them sequentially.
+      const [tokenResponse, stream] = await Promise.all([
+        fetch("/api/interviews/hr/token", { method: "POST" }),
+        navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        }),
+      ]);
       const tokenData = await tokenResponse.json();
-      if (!tokenResponse.ok) throw new Error(tokenData.error ?? "Could not authorize this interview.");
-
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!tokenResponse.ok) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw new Error(tokenData.error ?? "Could not authorize this interview.");
+      }
       streamRef.current = stream;
       const peer = new RTCPeerConnection();
       peerRef.current = peer;
