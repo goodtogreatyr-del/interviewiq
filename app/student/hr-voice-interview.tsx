@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
 type TranscriptLine = { speaker: "Interviewer" | "You"; text: string };
 
@@ -14,6 +15,8 @@ export default function HrVoiceInterview() {
   const streamRef = useRef<MediaStream | null>(null);
   const channelRef = useRef<RTCDataChannel | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const interviewIdRef = useRef<string | null>(null);
+  const supabase = createClient();
 
   useEffect(() => () => {
     channelRef.current?.close();
@@ -42,6 +45,7 @@ export default function HrVoiceInterview() {
         stream.getTracks().forEach((track) => track.stop());
         throw new Error(tokenData.error ?? "Could not authorize this interview.");
       }
+      interviewIdRef.current = tokenData.interviewId;
       streamRef.current = stream;
       const peer = new RTCPeerConnection();
       peerRef.current = peer;
@@ -58,9 +62,11 @@ export default function HrVoiceInterview() {
           const payload = JSON.parse(event.data);
           if (payload.type === "response.output_audio_transcript.done" && payload.transcript) {
             setTranscript((items) => [...items, { speaker: "Interviewer", text: payload.transcript }]);
+            if (interviewIdRef.current) void supabase.rpc("append_hr_interview_transcript", { p_session_id: interviewIdRef.current, p_speaker: "Interviewer", p_text: payload.transcript }).then(({ error }) => { if (error) setError("A transcript entry could not be saved. Please check your connection."); });
           }
           if (payload.type === "conversation.item.input_audio_transcription.completed" && payload.transcript) {
             setTranscript((items) => [...items, { speaker: "You", text: payload.transcript }]);
+            if (interviewIdRef.current) void supabase.rpc("append_hr_interview_transcript", { p_session_id: interviewIdRef.current, p_speaker: "You", p_text: payload.transcript }).then(({ error }) => { if (error) setError("A transcript entry could not be saved. Please check your connection."); });
           }
           if (payload.type === "error") setError(payload.error?.message ?? "A voice session error occurred.");
         } catch {
@@ -101,6 +107,12 @@ export default function HrVoiceInterview() {
   }
 
   function endInterview() {
+    if (interviewIdRef.current) {
+      void supabase.rpc("complete_hr_interview_session", { p_session_id: interviewIdRef.current }).then(({ error }) => {
+        if (error) setError("The interview ended, but its completion status could not be saved. Please contact your placement team.");
+      });
+    }
+    interviewIdRef.current = null;
     channelRef.current?.close();
     peerRef.current?.close();
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -125,7 +137,7 @@ export default function HrVoiceInterview() {
       {status === "idle" && <button onClick={startInterview} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"><Mic size={17}/> Allow microphone & start HR interview</button>}
       {status === "connecting" && <p className="mt-5 text-sm text-slate-600">Connecting securely to the voice interviewer…</p>}
       {status === "live" && <div className="mt-5 flex flex-wrap gap-3"><button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17}/> : <Mic size={17}/>} {muted ? "Unmute microphone" : "Mute microphone"}</button><button onClick={endInterview} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white"><PhoneOff size={17}/> End interview</button><span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17}/> Speak naturally; you can interrupt the interviewer.</span></div>}
-      {status === "ended" && <p className="mt-5 text-sm text-slate-600">This voice session has ended. Interview transcripts and assessment reports are not saved in this first connection test.</p>}
+      {status === "ended" && <p className="mt-5 text-sm text-slate-600">This voice session has ended. Your interview transcript is being saved securely. Your assessment report will be generated in a later step.</p>}
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       {transcript.length > 0 && <div className="mt-5 max-h-72 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-4"><h4 className="text-sm font-semibold text-slate-800">Live conversation captions</h4>{transcript.map((line, index) => <p key={index} className="text-sm leading-6 text-slate-700"><strong>{line.speaker}:</strong> {line.text}</p>)}</div>}
       <p className="mt-4 text-xs leading-5 text-slate-400">Practice only. This connection test does not produce a score or hiring recommendation. Your voice is sent to OpenAI to provide the live conversation.</p>
