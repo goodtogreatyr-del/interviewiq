@@ -139,6 +139,8 @@ export async function POST(request: Request) {
   const evaluationInstructions = `You are INTERVIEWIQ's structured MBA domain practice-interview assessor.
 Assess the candidate's answer content in this completed ${specialization} interview for the ${industry} industry track.
 
+For Sales & Distribution specialization, interpret the eight dimensions using relevant evidence such as segmentation and sales planning, territory and route-to-market design, channel/distributor/dealer management, retail execution, sales-force productivity, demand forecasting, trade promotion, pricing and negotiation, customer and account development, revenue/margin analysis, working capital, channel conflict, and appropriate operating KPIs. Do not require a candidate to cover topics that were not asked or that do not fit the selected industry. For other specializations, assess the content in the context of the selected specialization and case.
+
 Use exactly eight dimensions, each scored 0-100:
 - conceptual_knowledge: accuracy and depth of relevant concepts, terminology and frameworks.
 - business_application: ability to apply concepts to realistic decisions and operating situations.
