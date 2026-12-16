@@ -26,7 +26,7 @@ const rubricLabels: Record<string, string> = {
   career_motivation: "Career motivation",
 };
 
-export default function HrVoiceInterview() {
+export default function HrVoiceInterview({ consentAccepted }: { consentAccepted: boolean }) {
   const [status, setStatus] = useState<"idle" | "connecting" | "live" | "ending" | "ended">("idle");
   const [error, setError] = useState("");
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
@@ -71,7 +71,11 @@ export default function HrVoiceInterview() {
     setStatus("connecting");
     try {
       const [tokenResponse, stream] = await Promise.all([
-        fetch("/api/interviews/hr/token", { method: "POST" }),
+        fetch("/api/interviews/hr/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ consentAccepted }),
+        }),
         navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         }),
@@ -203,7 +207,7 @@ export default function HrVoiceInterview() {
         <div><h3 className="font-semibold text-slate-900">Live HR practice interview</h3><p className="mt-1 text-sm text-slate-500">A voice-based practice session with one question at a time and adaptive follow-ups.</p></div>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${status === "live" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{status === "live" ? "Live" : status === "connecting" ? "Connecting" : status === "ending" ? "Saving" : status === "ended" ? "Ended" : "Ready"}</span>
       </div>
-      {status === "idle" && <button onClick={startInterview} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"><Mic size={17}/> Allow microphone & start HR interview</button>}
+      {status === "idle" && <button onClick={startInterview} disabled={!consentAccepted} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Mic size={17}/> {consentAccepted ? "Allow microphone & start HR interview" : "Accept consent to start HR interview"}</button>}
       {status === "connecting" && <p className="mt-5 text-sm text-slate-600">Connecting securely to the voice interviewer…</p>}
       {status === "live" && <div className="mt-5 flex flex-wrap gap-3"><button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17}/> : <Mic size={17}/>} {muted ? "Unmute microphone" : "Mute microphone"}</button><button onClick={endInterview} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white"><PhoneOff size={17}/> End interview</button><span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17}/> Speak naturally; you can interrupt the interviewer.</span></div>}
       {status === "ending" && <p className="mt-5 text-sm text-slate-600">Saving the final transcript entries and completing your interview…</p>}
