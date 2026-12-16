@@ -30,9 +30,11 @@ const rubricLabels: Record<string, string> = {
 export default function DomainVoiceInterview({
   specialization,
   industry,
+  consentAccepted,
 }: {
   specialization: string;
   industry: string;
+  consentAccepted: boolean;
 }) {
   const [status, setStatus] = useState<"idle" | "connecting" | "live" | "ending" | "ended">("idle");
   const [error, setError] = useState("");
@@ -94,7 +96,7 @@ export default function DomainVoiceInterview({
         fetch("/api/interviews/domain/token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(selectedContext),
+          body: JSON.stringify({ ...selectedContext, consentAccepted }),
         }),
         navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -263,7 +265,7 @@ export default function DomainVoiceInterview({
         </span>
       </div>
 
-      {status === "idle" && <button onClick={startInterview} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"><Mic size={17} /> Allow microphone & start domain interview</button>}
+      {status === "idle" && <button onClick={startInterview} disabled={!consentAccepted} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Mic size={17} /> {consentAccepted ? "Allow microphone & start domain interview" : "Accept consent to start domain interview"}</button>}
       {status === "connecting" && <p className="mt-5 text-sm text-slate-600">Connecting securely to your domain interviewer…</p>}
       {status === "live" && <div className="mt-5 flex flex-wrap items-center gap-3">
         <button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17} /> : <Mic size={17} />}{muted ? "Unmute microphone" : "Mute microphone"}</button>
