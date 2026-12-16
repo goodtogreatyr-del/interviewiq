@@ -210,6 +210,20 @@ export default function DomainVoiceInterview({
     }
   }
 
+  function startAnotherInterview() {
+    if (status !== "ended" || assessing) return;
+    interviewIdRef.current = null;
+    transcriptWritesRef.current = Promise.resolve();
+    transcriptSaveFailedRef.current = false;
+    setInterviewId(null);
+    setTranscript([]);
+    setAssessment(null);
+    setError("");
+    setMuted(false);
+    setActiveContext({ specialization, industry });
+    setStatus("idle");
+  }
+
   async function generateAssessment() {
     if (!interviewId) return;
     setError("");
@@ -223,6 +237,7 @@ export default function DomainVoiceInterview({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not generate the domain assessment.");
       setAssessment(data.assessment);
+      window.dispatchEvent(new Event("interviewiq:domain-report-saved"));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Domain assessment generation failed.");
     } finally {
@@ -258,7 +273,10 @@ export default function DomainVoiceInterview({
       {status === "ending" && <p className="mt-5 text-sm text-slate-600">Saving transcript entries and completing your domain interview…</p>}
       {status === "ended" && <div className="mt-5">
         <p className="text-sm text-slate-600">Your domain interview has ended. Generate your practice assessment when ready.</p>
-        <button onClick={generateAssessment} disabled={assessing || !!assessment || transcriptSaveFailedRef.current} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Sparkles size={17} />{assessing ? "Generating assessment…" : assessment ? "Assessment generated" : "Generate my domain assessment"}</button>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button onClick={generateAssessment} disabled={assessing || !!assessment || transcriptSaveFailedRef.current} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Sparkles size={17} />{assessing ? "Generating assessment…" : assessment ? "Assessment generated" : "Generate my domain assessment"}</button>
+          <button onClick={startAnotherInterview} disabled={assessing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Start another interview</button>
+        </div>
       </div>}
 
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
