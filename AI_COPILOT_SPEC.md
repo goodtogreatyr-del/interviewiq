@@ -157,12 +157,23 @@ Scheduled digests require a reliable scheduler or managed job runner. A normal b
 - On-demand emails with explicit confirmation and workbook attachment.
 - Placement Head weekly/monthly scheduled digest, recipient management, delivery logs and retry controls.
 
+## Current implementation status
+
+The repository now contains the first Copilot delivery slice:
+- A role-aware Copilot chat launcher is mounted in the student, placement workspace, and college-admin areas.
+- The server uses the OpenAI Responses API with a strict, role-specific tool allow-list for student-owned interview summaries, placement snapshots, competency gaps, and deterministic score rankings.
+- Copilot conversations and messages persist privately per user in Supabase, with row-level policies; migration 031 has been applied.
+- Students can download a personal XLSX workbook; placement users can download a multi-sheet placement analytics workbook, with data limited by existing RLS. The exporter creates an actual XLSX file without adding a spreadsheet package dependency.
+- A report-email endpoint is implemented for sending the workbook only to the signed-in user's verified email, using Resend and an explicit button action. Delivery events are audited in Supabase; migration 032 has been applied. The Resend API key and verified sender address still need configuration before this action becomes available.
+
+Not included in this first slice: arbitrary recipient emails, scheduled weekly digests, Google Sheets two-way synchronization, conversation search/multiple threads, and direct admin data-entry workflows through chat. These require recipient approval, provider/OAuth setup, and additional review.
+
 ## Current repository baseline
 
 As of this specification:
 - HR and Domain reports already use the OpenAI Responses API for structured assessment generation.
 - Placement overview, activity, batch access, and analytics queries already exist and are useful foundations for Copilot read tools.
-- No chat/Copilot UI, conversation persistence, Excel export route, email provider integration, or scheduled report delivery exists yet.
+- Google Sheets is not currently wired into the application. Google Drive/Sheets account authorization is not configured in this project; Sheets can be added as an import/export and reporting surface, while Supabase remains the secure source of truth.
 - The current roles include `student`, `placement_staff`, `placement_head`, and `college_admin`.
 - The data layer is Supabase/PostgreSQL with college-aware membership checks and row-level security; every new tool must preserve these boundaries.
 
