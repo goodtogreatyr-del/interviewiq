@@ -44,6 +44,10 @@ export default function CopilotLauncher() {
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<Role | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [emailConfigured, setEmailConfigured] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [emailAddress, setEmailAddress] = useState<string | null>(null);
+  const [emailing, setEmailing] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,6 +65,9 @@ export default function CopilotLauncher() {
         if (active) {
           setRole(data.role as Role);
           setConversationId(typeof data.conversationId === "string" ? data.conversationId : null);
+          setEmailConfigured(data.emailConfigured === true);
+          setEmailVerified(data.emailVerified === true);
+          setEmailAddress(typeof data.email === "string" ? data.email : null);
           setMessages(Array.isArray(data.messages) ? data.messages.filter((item: Message) => item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string") : []);
         }
       })
@@ -133,6 +140,43 @@ export default function CopilotLauncher() {
     }
   }
 
+  async function emailWorkbook() {
+    if (emailing || !emailConfigured || !emailVerified || !emailAddress || !role) return;
+    setEmailing(true);
+    setError("");
+    try {
+      const exportResponse = await fetch("/api/copilot/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (!exportResponse.ok) {
+        const data = await exportResponse.json();
+        throw new Error(data.error ?? "Workbook generation failed.");
+      }
+      const blob = await exportResponse.blob();
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+      }
+      const workbookBase64 = btoa(binary);
+      const filename = role === "student" ? "INTERVIEWIQ-my-interview-report.xlsx" : "INTERVIEWIQ-placement-analysis.xlsx";
+      const response = await fetch("/api/copilot/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmed: true, filename, workbookBase64 }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Email submission failed.");
+      setMessages((current) => [...current, { role: "assistant", content: `Your Excel report has been submitted to the email provider for delivery to ${data.recipient}. Check your inbox and spam folder. The provider accepted the message; final inbox delivery depends on the recipient mail service.` }]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not email your workbook.");
+    } finally {
+      setEmailing(false);
+    }
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void sendMessage(draft);
@@ -196,8 +240,11 @@ export default function CopilotLauncher() {
                 {exporting ? <LoaderCircle size={14} className="animate-spin"/> : <Download size={14}/>}
                 {role === "student" ? "Download my Excel report" : "Download Excel report"}
               </button>
-              <span className="text-[10px] text-slate-400">Email delivery is not connected yet</span>
+              <button type="button" onClick={() => void emailWorkbook()} disabled={!role || busy || exporting || emailing || !emailConfigured || !emailVerified} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{emailing ? <LoaderCircle size={14} className="animate-spin"/> : <Send size={14}/>}Email report to me</button>
             </div>
+            {!emailConfigured && <p className="mb-2 text-[10px] text-slate-400">Email requires the college sender configuration. Your Excel download is ready to use.</p>}
+            {emailConfigured && !emailVerified && <p className="mb-2 text-[10px] text-amber-700">Confirm your sign-in email to use report delivery.</p>}
+            {emailConfigured && emailVerified && emailAddress && <p className="mb-2 text-[10px] text-slate-400">Sends only to your verified address: {emailAddress}</p>}
             <form onSubmit={submit} className="flex items-end gap-2">
               <textarea
                 ref={inputRef}
