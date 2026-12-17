@@ -239,3 +239,68 @@ export async function rankStudents(
     note: "Students with no saved assessment in the selected period are excluded, not assigned zero. Ties are ordered by name. This is a practice-score ranking only, not a hiring recommendation. The dataset includes only records visible under the current user's RLS permissions.",
   };
 }
+
+export async function getInterviewActivity(
+  context: CopilotContext,
+  args: { interview_type?: "HR" | "DOMAIN"; status?: "scheduled" | "in_progress" | "completed" | "cancelled"; specialization?: string; limit: number; period_days: number },
+) {
+  if (context.role === "student") throw new Error("Use your personal interview history instead.");
+  const days = Math.max(1, Math.min(365, Math.trunc(args.period_days || 90)));
+  const limit = Math.max(1, Math.min(50, Math.trunc(args.limit || 20)));
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+
+  let query = context.supabase
+    .from("interview_sessions")
+    .select("id, interview_type, status, started_at, completed_at, created_at, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(full_name, specialization, batch_id)")
+    .eq("college_id", context.collegeId)
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (args.interview_type) query = query.eq("interview_type", args.interview_type);
+  if (args.status) query = query.eq("status", args.status);
+  if (args.specialization) query = query.eq("student_profiles.specialization", args.specialization);
+
+  const { data: sessions, error } = await query;
+  if (error) throw new Error("Interview activity could not be loaded for your authorized scope.");
+  const rows = (sessions ?? []) as unknown as Array<{
+    id: string; interview_type: string; status: string; started_at: string | null;
+    completed_at: string | null; created_at: string; interview_context: Record<string, unknown> | null;
+    student_profiles: { full_name: string; specialization: string | null; batch_id: string | null } | Array<{ full_name: string; specialization: string | null; batch_id: string | null }>;
+  }>;
+  const ids = rows.map((row) => row.id);
+  let reports: Array<{ interview_id: string; overall_score: number | null; created_at: string }> = [];
+  if (ids.length) {
+    const result = await context.supabase.from("assessment_reports")
+      .select("interview_id, overall_score, created_at")
+      .eq("college_id", context.collegeId).in("interview_id", ids);
+    if (result.error) throw new Error("Assessment status could not be loaded.");
+    reports = (result.data ?? []) as typeof reports;
+  }
+  const reportByInterview = new Map(reports.map((report) => [report.interview_id, report]));
+  const { data: batches } = await context.supabase.from("college_batches").select("id, name").eq("college_id", context.collegeId);
+  const batchNames = new Map((batches ?? []).map((batch) => [batch.id as string, batch.name as string]));
+
+  return {
+    scope: context.role === "placement_staff" ? "students and sessions visible through assigned-batch permissions" : "authorized college scope",
+    period_days: days,
+    returned_sessions: rows.length,
+    sessions: rows.map((row) => {
+      const student = Array.isArray(row.student_profiles) ? row.student_profiles[0] : row.student_profiles;
+      const report = reportByInterview.get(row.id);
+      return {
+        student_name: student?.full_name ?? "Student",
+        specialization: student?.specialization ?? "Not specified",
+        batch: student?.batch_id ? batchNames.get(student.batch_id) ?? "Assigned batch" : "Unassigned",
+        interview_type: row.interview_type,
+        status: row.status,
+        created_at: row.created_at,
+        completed_at: row.completed_at,
+        interview_context: row.interview_context,
+        assessment_status: report ? "report_saved" : row.status === "completed" ? "awaiting_assessment" : "not_applicable",
+        latest_report_score: report?.overall_score ?? null,
+        report_created_at: report?.created_at ?? null,
+      };
+    }),
+    note: "This is a recent activity slice, not a complete export. Records are restricted by existing row-level security. Sessions with no saved report are labeled awaiting_assessment, not scored zero.",
+  };
+}
