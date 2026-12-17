@@ -142,17 +142,56 @@ export async function getMyInterviewSnapshot(context: CopilotContext) {
 
 export async function getPlacementSnapshot(context: CopilotContext) {
   if (context.role === "student") throw new Error("This tool is not available for student accounts.");
-  const { data, error } = await context.supabase.rpc("get_placement_analytics", { p_college_id: context.collegeId });
+  const [{ data, error }, totalSessions, hrSessions, domainSessions, completedHr, completedDomain] = await Promise.all([
+    context.supabase.rpc("get_placement_analytics", { p_college_id: context.collegeId }),
+    context.supabase.from("interview_sessions").select("id", { count: "exact", head: true }).eq("college_id", context.collegeId),
+    context.supabase.from("interview_sessions").select("id", { count: "exact", head: true }).eq("college_id", context.collegeId).eq("interview_type", "HR"),
+    context.supabase.from("interview_sessions").select("id", { count: "exact", head: true }).eq("college_id", context.collegeId).eq("interview_type", "DOMAIN"),
+    context.supabase.from("interview_sessions").select("id", { count: "exact", head: true }).eq("college_id", context.collegeId).eq("interview_type", "HR").eq("status", "completed"),
+    context.supabase.from("interview_sessions").select("id", { count: "exact", head: true }).eq("college_id", context.collegeId).eq("interview_type", "DOMAIN").eq("status", "completed"),
+  ]);
   if (error) throw new Error("Placement analytics could not be loaded for your authorized scope.");
+  for (const result of [totalSessions, hrSessions, domainSessions, completedHr, completedDomain]) {
+    if (result.error) throw new Error("Interview session counts could not be loaded for your authorized scope.");
+  }
   const row = Array.isArray(data) ? data[0] : data;
+  const analytics = (row ?? null) as {
+    interview_type_scores?: Array<{ interview_type: string; report_count: number; average_score: number | null }>;
+  } | null;
+  const reportCount = (type: string) => Number(analytics?.interview_type_scores?.find((item) => item.interview_type === type)?.report_count ?? 0);
+  const hrCount = hrSessions.count ?? 0;
+  const domainCount = domainSessions.count ?? 0;
+  const hrReports = reportCount("HR");
+  const domainReports = reportCount("DOMAIN");
+  const hrCompleted = completedHr.count ?? 0;
+  const domainCompleted = completedDomain.count ?? 0;
   return {
     scope: context.role === "placement_staff" ? "students and records visible through assigned-batch permissions" : "authorized college scope",
-    reporting_period: "The analytics function returns all-time totals, competency and group summaries, plus a rolling 12-month trend.",
+    reporting_period: "All-time totals and track-specific report averages, plus a rolling 12-month trend.",
+    session_breakdown: {
+      total_sessions: totalSessions.count ?? 0,
+      other_or_unclassified_sessions: Math.max(0, (totalSessions.count ?? 0) - hrCount - domainCount),
+      by_type: {
+        HR: {
+          sessions: hrCount,
+          completed_sessions: hrCompleted,
+          saved_reports: hrReports,
+          sessions_without_saved_report: Math.max(0, hrCount - hrReports),
+          completed_sessions_awaiting_assessment: Math.max(0, hrCompleted - hrReports),
+        },
+        DOMAIN: {
+          sessions: domainCount,
+          completed_sessions: domainCompleted,
+          saved_reports: domainReports,
+          sessions_without_saved_report: Math.max(0, domainCount - domainReports),
+          completed_sessions_awaiting_assessment: Math.max(0, domainCompleted - domainReports),
+        },
+      },
+    },
     analytics: row ?? null,
-    data_note: "Aggregates respect database row-level security. Counts and averages describe records visible to the current user; they may cover assigned batches only for placement staff. Scores are practice indicators, not hiring decisions.",
+    data_note: "Aggregates respect database row-level security. Counts and averages describe records visible to the current user; they may cover assigned batches only for placement staff. HR and Domain have different rubrics, so their averages must remain separate. A session without a saved report is not a scored interview.",
   };
 }
-
 export async function getCompetencyGaps(context: CopilotContext) {
   const snapshot = await getPlacementSnapshot(context);
   const analytics = snapshot.analytics as { competency_scores?: Array<{ interview_type: string; competency: string; assessment_count: number; average_score: number | null }> } | null;
@@ -230,13 +269,16 @@ export async function rankStudents(
     };
   }).sort((a, b) => b.metric_score - a.metric_score || a.name.localeCompare(b.name));
 
+  const smallSample = ranked.length < 5;
   return {
     scope: context.role === "placement_staff" ? "students and reports visible through assigned-batch permissions" : "authorized college scope",
     metric: args.metric === "latest_report_score" ? "latest saved assessment report score per student" : "average of all saved assessment report scores per student",
     period_days: days,
     eligible_students: ranked.length,
+    ranking_status: smallSample ? "small_sample_listing_only" : "indicative_practice_score_ordering",
+    sample_warning: smallSample ? "Fewer than five students have saved assessments in this period. Show any returned rows as a limited record listing only; do not call anyone a top performer or infer a cohort ranking." : null,
     ranked_students: ranked.slice(0, limit).map((row, index) => ({ rank: index + 1, ...row })),
-    note: "Students with no saved assessment in the selected period are excluded, not assigned zero. Ties are ordered by name. This is a practice-score ranking only, not a hiring recommendation. The dataset includes only records visible under the current user's RLS permissions.",
+    note: "Students with no saved assessment in the selected period are excluded, not assigned zero. Ties are ordered by name. HR and Domain scores use different rubrics and must never be combined into one student score. This is practice-score ordering only, not a hiring recommendation. The dataset includes only records visible under the current user's RLS permissions.",
   };
 }
 
