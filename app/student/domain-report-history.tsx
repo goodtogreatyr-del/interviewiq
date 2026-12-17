@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FileText, RefreshCw } from "lucide-react";
+import { FileText, RefreshCw, Sparkles } from "lucide-react";
 
 type DomainContext = { specialization?: string; industry?: string };
 type InterviewRelation = {
@@ -11,6 +11,13 @@ type InterviewRelation = {
   interview_type: string;
   interview_context: DomainContext | null;
 }> | null;
+
+type PendingSession = {
+  id: string;
+  interview_context: DomainContext | null;
+  started_at: string;
+  completed_at: string | null;
+};
 
 type Report = {
   id: string;
@@ -43,9 +50,15 @@ function contextFromRelation(relation: InterviewRelation): DomainContext {
   return value?.interview_context ?? {};
 }
 
+function contextLabel(context: DomainContext | null) {
+  return `${context?.specialization ?? "MBA"} · ${context?.industry ?? "Industry not specified"}`;
+}
+
 export default function DomainReportHistory() {
   const [reports, setReports] = useState<Report[]>([]);
+  const [pendingSessions, setPendingSessions] = useState<PendingSession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   async function loadReports() {
@@ -56,10 +69,30 @@ export default function DomainReportHistory() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not load saved domain reports.");
       setReports(Array.isArray(data.reports) ? data.reports : []);
+      setPendingSessions(Array.isArray(data.pendingSessions) ? data.pendingSessions : []);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load saved domain reports.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function generatePendingAssessment(interviewId: string) {
+    setGeneratingId(interviewId);
+    setError("");
+    try {
+      const response = await fetch("/api/interviews/domain/assess", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ interviewId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not generate this Domain assessment.");
+      await loadReports();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not generate this Domain assessment.");
+    } finally {
+      setGeneratingId(null);
     }
   }
 
@@ -77,12 +110,37 @@ export default function DomainReportHistory() {
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900"><FileText size={19} className="text-indigo-600" /> My Domain assessment history</h2>
           <p className="mt-1 text-sm text-slate-500">Your saved specialization and industry practice reports.</p>
         </div>
-        <button onClick={() => void loadReports()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} /> Refresh</button>
+        <button onClick={() => void loadReports()} disabled={loading || generatingId !== null} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} /> Refresh</button>
       </div>
 
       {loading && <p className="mt-5 text-sm text-slate-500">Loading your saved domain reports…</p>}
       {error && <p role="alert" className="mt-5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-      {!loading && !error && reports.length === 0 && <p className="mt-5 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">No saved Domain assessments yet. Complete a domain practice interview and generate your first report.</p>}
+
+      {!loading && pendingSessions.length > 0 && (
+        <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <h3 className="font-semibold text-amber-950">Completed interviews awaiting assessment</h3>
+          <p className="mt-1 text-sm leading-5 text-amber-900">Generate a report for a completed interview, including one you finished before refreshing this page.</p>
+          <div className="mt-3 space-y-2">
+            {pendingSessions.map((session) => (
+              <div key={session.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-800">{contextLabel(session.interview_context)}</p>
+                  <p className="mt-1 text-xs text-slate-500">Completed {session.completed_at ? new Date(session.completed_at).toLocaleString() : "recently"}</p>
+                </div>
+                <button
+                  onClick={() => void generatePendingAssessment(session.id)}
+                  disabled={generatingId !== null}
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Sparkles size={15} />{generatingId === session.id ? "Generating…" : "Generate assessment"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && reports.length === 0 && pendingSessions.length === 0 && <p className="mt-5 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">No saved Domain assessments yet. Complete a domain practice interview and generate your first report.</p>}
 
       <div className="mt-5 space-y-4">
         {reports.map((report) => {
