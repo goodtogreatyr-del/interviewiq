@@ -44,12 +44,11 @@ type RankedStudentRow = {
 function reportSheets(title: string, scope: string, period: string, analytics: Analytics, sessionBreakdown: SessionBreakdown, rankings: unknown): WorkbookSheet[] {
   const trackScores = array<{ interview_type: string; report_count: number; average_score: number | null }>(analytics.interview_type_scores);
   const averageFor = (type: string) => trackScores.find((item) => item.interview_type === type)?.average_score ?? "Insufficient data";
-  const rankingResult = rankings as { eligible_students?: number; ranking_status?: string; ranked_students?: RankedStudentRow[] } | null;
-  const eligible = Number(rankingResult?.eligible_students ?? 0);
-  const smallSample = rankingResult?.ranking_status === "small_sample_listing_only" || eligible < 5;
-  const rankingInterpretation = smallSample
-    ? `Small sample (${eligible} eligible student(s)); listing only, not a meaningful cohort ranking or top-performer identification.`
-    : "Indicative ordering by practice assessment score only; not a hiring recommendation.";
+  type TrackRanking = { interview_type: "HR" | "DOMAIN"; eligible_students: number; ranking_status: string; sample_warning: string; ranked_students: RankedStudentRow[] };
+  const rankingResult = rankings as { rankings_by_type?: TrackRanking[] } | null;
+  const rankingGroups = rankingResult?.rankings_by_type ?? [];
+  const rankingFor = (type: "HR" | "DOMAIN") => rankingGroups.find((group) => group.interview_type === type);
+  const rankingInterpretationFor = (type: "HR" | "DOMAIN") => rankingFor(type)?.sample_warning ?? "No ranking data available.";
   const summary: (string | number | null)[][] = [
     ["INTERVIEWIQ — Placement Analysis"],
     ["Report", title],
@@ -69,8 +68,10 @@ function reportSheets(title: string, scope: string, period: string, analytics: A
     ["HR average saved report score / 100", averageFor("HR")],
     ["Domain average saved report score / 100", averageFor("DOMAIN")],
     ["Combined HR + Domain average", "Not calculated — the tracks use different rubrics and are not directly comparable."],
-    ["Ranking eligible students", eligible],
-    ["Ranking interpretation", rankingInterpretation],
+    ["HR ranking eligible students", rankingFor("HR")?.eligible_students ?? 0],
+    ["HR ranking interpretation", rankingInterpretationFor("HR")],
+    ["Domain ranking eligible students", rankingFor("DOMAIN")?.eligible_students ?? 0],
+    ["Domain ranking interpretation", rankingInterpretationFor("DOMAIN")],
     ["Scoring note", "Scores are track-specific practice/readiness indicators, not hiring decisions."],
     ["Coverage note", "Only records visible to the signed-in user's current college and batch permissions are included."],
     ["Session/report distinction", "Sessions without a saved report remain sessions; completed ones are awaiting assessment, not scored zero or missing interviews."],
@@ -86,10 +87,11 @@ function reportSheets(title: string, scope: string, period: string, analytics: A
   const batchRows = [["Interview type", "Batch", "Report count", "Average score / 100"], ...array<{ interview_type: string; batch_name: string; report_count: number; average_score: number | null }>(analytics.batch_scores).map((r) => [r.interview_type, r.batch_name, r.report_count, r.average_score])];
   const trendRows = [["Month", "Report count"], ...array<{ month: string; report_count: number }>(analytics.monthly_trend).map((r) => [r.month, r.report_count])];
   const rankingRows: (string | number | null)[][] = [
-    ["Rank (indicative)", "Student", "Specialization", "Metric score / 100", "Reports in period", "Latest report date", "Sample interpretation"],
-    ...(rankingResult?.ranked_students ?? []).map((r) => [
-      r.rank, r.name, r.specialization ?? "Not specified", r.metric_score, r.report_count, r.most_recent_report, rankingInterpretation,
-    ]),
+    ["Interview type", "Rank (within track)", "Student", "Specialization", "Metric score / 100", "Reports in period", "Latest report date", "Sample interpretation"],
+    ...rankingGroups.flatMap((group) => group.ranked_students.map((r) => [
+      group.interview_type === "HR" ? "HR" : "Domain", r.rank, r.name, r.specialization ?? "Not specified",
+      r.metric_score, r.report_count, r.most_recent_report, group.sample_warning,
+    ])),
   ];
 
   return [
@@ -159,7 +161,7 @@ export async function POST(request: Request) {
       const [placement, gaps, rankings] = await Promise.all([
         getPlacementSnapshot(auth.context),
         getCompetencyGaps(auth.context),
-        rankStudents(auth.context, { metric: "latest_report_score", period_days: periodDays, limit: 20 }),
+        rankStudents(auth.context, { metric: "latest_report_score", interview_type: null, period_days: periodDays, limit: 20 }),
       ]);
       const analytics = placement.analytics as Analytics | null;
       if (!analytics) throw new Error("No placement analytics are available for your authorized scope.");
