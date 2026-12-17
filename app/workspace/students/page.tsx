@@ -43,8 +43,8 @@ export default async function StudentDirectoryPage() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-5 md:px-8">
         <div className="flex items-center gap-3">
           <Link href="/workspace/overview" aria-label="Back to placement overview" className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"><ArrowLeft size={18}/></Link>
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-600 text-white"><GraduationCap size={22}/></div>
-          <div><div className="text-lg font-extrabold tracking-tight text-slate-900">INTERVIEW<span className="text-indigo-600">IQ</span></div><p className="text-xs text-slate-400">Student directory</p></div>
+          <Link href="/workspace/overview" aria-label="INTERVIEWIQ placement overview" className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-600 text-white"><GraduationCap size={22}/></div>
+          <div><div className="text-lg font-extrabold tracking-tight text-slate-900">INTERVIEW<span className="text-indigo-600">IQ</span></div><p className="text-xs text-slate-400">Student directory</p></div></Link>
         </div>
         <Link href="/workspace/overview" className="text-sm font-semibold text-indigo-600">Placement overview</Link>
       </div>
