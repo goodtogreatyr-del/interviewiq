@@ -82,7 +82,7 @@ export async function GET() {
       .eq("conversation_id", conversationId).eq("college_id", context.collegeId).eq("user_id", context.user.id)
       .order("created_at", { ascending: false }).limit(30);
     if (error) throw error;
-    return NextResponse.json({ role: context.role, conversationId, messages: (rows ?? []).reverse() }, {
+    return NextResponse.json({ role: context.role, conversationId, messages: (rows ?? []).reverse(), email: context.user.email ?? null, emailVerified: Boolean(context.user.email_confirmed_at), emailConfigured: Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL) }, {
       headers: { "Cache-Control": "private, no-store, max-age=0" },
     });
   } catch (error) {
