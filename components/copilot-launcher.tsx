@@ -16,6 +16,7 @@ const PROMPTS: Record<Role, string[]> = {
   placement_staff: [
     "Show the top students in my assigned batches by latest report score.",
     "Which competencies need the most improvement?",
+    "Find completed interviews awaiting assessment reports in my assigned batches.",
     "Compare HR and Domain assessment performance.",
     "Prepare an Excel report for my authorized student records.",
   ],
@@ -23,6 +24,7 @@ const PROMPTS: Record<Role, string[]> = {
     "Summarize our college interview activity and assessment coverage.",
     "Show the top 10 students by latest assessment score in the last 90 days.",
     "Which competencies have the lowest average scores?",
+    "List completed interviews that are still awaiting assessment.",
     "Prepare the placement analytics Excel report.",
   ],
   college_admin: [
