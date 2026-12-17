@@ -162,7 +162,7 @@ Scheduled digests require a reliable scheduler or managed job runner. A normal b
 As of this specification:
 - HR and Domain reports already use the OpenAI Responses API for structured assessment generation.
 - Placement overview, activity, batch access, and analytics queries already exist and are useful foundations for Copilot read tools.
-- No chat/coplay UI, conversation persistence, Excel export route, email provider integration, or scheduled report delivery exists yet.
+- No chat/Copilot UI, conversation persistence, Excel export route, email provider integration, or scheduled report delivery exists yet.
 - The current roles include `student`, `placement_staff`, `placement_head`, and `college_admin`.
 - The data layer is Supabase/PostgreSQL with college-aware membership checks and row-level security; every new tool must preserve these boundaries.
 
