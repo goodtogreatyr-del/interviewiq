@@ -70,6 +70,27 @@ Return to the admin browser profile and refresh:
 
 Allow a brief refresh delay if the page was already open before the assessment was saved.
 
+### 5. AI Copilot preview (2–3 minutes)
+
+Open the Copilot launcher using **Ask INTERVIEWIQ** at the bottom-right of the Student Portal or Placement Workspace.
+
+Student examples:
+- "Summarize my latest interview and tell me what to improve."
+- "What are my strongest and weakest competencies?"
+
+Placement-team examples:
+- "Which competencies have the most improvement gaps?"
+- "Show the top students by latest report score in the last 90 days."
+- "Find completed interviews awaiting assessment reports in my assigned batches."
+
+Show that the same assistant changes its available data tools according to the signed-in role. Student answers are limited to the student's own records. Placement-staff results follow assigned-batch permissions.
+
+Use **Download Excel report** to generate a real multi-sheet workbook. Open it before the demo to confirm the tabs and contents. The workbook contains only records visible to the signed-in account.
+
+The **Email report to me** control is enabled only after the server has a Resend API key and verified sender address configured, and the signed-in account has a confirmed email. It sends only to that signed-in user's own verified email. Do not present email delivery as live until a real test email has been accepted and received.
+
+The Copilot currently provides read-only interview analytics, summaries, activity, competency gaps, ranking and workbook export. It does not yet perform arbitrary student/batch edits, send to arbitrary recipients, run scheduled weekly digests, or synchronize Google Sheets.
+
 ## Fallback plan
 
 - If the Domain voice session fails, do not repeatedly start sessions. Capture the visible error, return to the student portal, and use the HR track only if it has already passed a fresh microphone test.
