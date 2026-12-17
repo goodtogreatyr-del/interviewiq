@@ -45,6 +45,10 @@ GitHub Actions validates TypeScript and runs a production build on pushes to `ma
 
 **Still requires a real end-to-end device test before a college demo:** a fresh HR interview and a Domain interview using the demo student's microphone, saved transcript, generated assessment, student report history, and placement-team visibility. Voice accent quality also needs human validation; prompt and microphone noise-reduction settings improve the request but cannot guarantee a particular accent.
 
+## Demo runbook
+
+See [DEMO_RUNBOOK.md](./DEMO_RUNBOOK.md) for the JIMS Kalkaji demonstration flow, preflight checks, fallback plan, and sign-off checklist.
+
 ## Local development
 
 Requirements: Node.js 20.9 or later and npm.
