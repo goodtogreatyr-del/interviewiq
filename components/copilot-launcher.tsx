@@ -43,6 +43,7 @@ const ROLE_LABELS: Record<Role, string> = {
 export default function CopilotLauncher() {
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<Role | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,7 +58,11 @@ export default function CopilotLauncher() {
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Copilot access is unavailable.");
-        if (active) setRole(data.role as Role);
+        if (active) {
+          setRole(data.role as Role);
+          setConversationId(typeof data.conversationId === "string" ? data.conversationId : null);
+          setMessages(Array.isArray(data.messages) ? data.messages.filter((item: Message) => item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string") : []);
+        }
       })
       .catch((caught) => {
         if (active) setError(caught instanceof Error ? caught.message : "Copilot access is unavailable.");
@@ -84,10 +89,11 @@ export default function CopilotLauncher() {
       const response = await fetch("/api/copilot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next.slice(-12) }),
+        body: JSON.stringify({ message: text, conversationId }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Copilot could not answer that question.");
+      if (typeof data.conversationId === "string") setConversationId(data.conversationId);
       setMessages((current) => [...current, { role: "assistant", content: String(data.answer ?? "I could not prepare an answer.") }]);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Copilot could not answer that question.");
