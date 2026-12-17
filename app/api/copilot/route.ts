@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCompetencyGaps, getCopilotContext, getMyInterviewSnapshot, getPlacementSnapshot, rankStudents, type CopilotContext } from "@/lib/copilot/server";
+import { getCompetencyGaps, getCopilotContext, getInterviewActivity, getMyInterviewSnapshot, getPlacementSnapshot, rankStudents, type CopilotContext } from "@/lib/copilot/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,6 +9,18 @@ type ChatMessage = { role: "user" | "assistant"; content: string };
 const placementTools = [
   { type: "function", name: "get_placement_snapshot", description: "Retrieve authorized interview and assessment analytics, HR versus Domain comparisons, specialization and batch summaries, and monthly trend.", strict: true, parameters: { type: "object", properties: {}, required: [], additionalProperties: false } },
   { type: "function", name: "get_competency_gaps", description: "Retrieve competency averages and sample counts, sorted lowest score first.", strict: true, parameters: { type: "object", properties: {}, required: [], additionalProperties: false } },
+  {
+    type: "function", name: "get_interview_activity",
+    description: "Retrieve recent interview records and assessment status for students visible to the signed-in placement user. Use it to find completed sessions awaiting reports, filter by interview type or status, and list recent activity. When filters are not specified, use all values and state the chosen period.",
+    strict: true,
+    parameters: { type: "object", properties: {
+      interview_type: { type: ["string", "null"], enum: ["HR", "DOMAIN", null] },
+      status: { type: ["string", "null"], enum: ["scheduled", "in_progress", "completed", "cancelled", null] },
+      specialization: { type: ["string", "null"] },
+      period_days: { type: "integer", minimum: 1, maximum: 365 },
+      limit: { type: "integer", minimum: 1, maximum: 50 },
+    }, required: ["interview_type", "status", "specialization", "period_days", "limit"], additionalProperties: false },
+  },
   {
     type: "function", name: "rank_students",
     description: "Rank students visible to the signed-in placement user by latest saved report score or average saved report score. Students without a report in the selected period are excluded, never given zero.",
@@ -42,6 +54,21 @@ async function executeTool(name: string, rawArgs: string, context: CopilotContex
   if (name === "get_my_interview_snapshot" && context.role === "student") return getMyInterviewSnapshot(context);
   if (name === "get_placement_snapshot" && context.role !== "student") return getPlacementSnapshot(context);
   if (name === "get_competency_gaps" && context.role !== "student") return getCompetencyGaps(context);
+  if (name === "get_interview_activity" && context.role !== "student") {
+    const { interview_type, status, specialization, period_days, limit } = args;
+    if (interview_type !== null && interview_type !== "HR" && interview_type !== "DOMAIN") throw new Error("Choose HR, Domain or all interview types.");
+    if (status !== null && !["scheduled", "in_progress", "completed", "cancelled"].includes(String(status))) throw new Error("Choose a supported session status.");
+    if (specialization !== null && typeof specialization !== "string") throw new Error("Specialization must be an exact name or null.");
+    if (typeof period_days !== "number" || !Number.isInteger(period_days) || period_days < 1 || period_days > 365) throw new Error("Period must be between 1 and 365 days.");
+    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("Activity limit must be between 1 and 50.");
+    return getInterviewActivity(context, {
+      interview_type: interview_type as "HR" | "DOMAIN" | undefined,
+      status: status as "scheduled" | "in_progress" | "completed" | "cancelled" | undefined,
+      specialization: specialization as string | undefined,
+      period_days,
+      limit,
+    });
+  }
   if (name === "rank_students" && context.role !== "student") {
     const { metric, specialization, period_days, limit } = args;
     if (metric !== "latest_report_score" && metric !== "average_report_score") throw new Error("Unsupported ranking metric.");
