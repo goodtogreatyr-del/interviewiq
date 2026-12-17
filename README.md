@@ -45,6 +45,10 @@ GitHub Actions validates TypeScript and runs a production build on pushes to `ma
 
 **Still requires a real end-to-end device test before a college demo:** a fresh HR interview and a Domain interview using the demo student's microphone, saved transcript, generated assessment, student report history, and placement-team visibility. Voice accent quality also needs human validation; prompt and microphone noise-reduction settings improve the request but cannot guarantee a particular accent.
 
+## AI Copilot roadmap
+
+See [AI_COPILOT_SPEC.md](./AI_COPILOT_SPEC.md) for the role-aware conversational assistant, interview analytics, Excel workbooks, email delivery, privacy controls, and phased implementation plan.
+
 ## Demo runbook
 
 See [DEMO_RUNBOOK.md](./DEMO_RUNBOOK.md) for the JIMS Kalkaji demonstration flow, preflight checks, fallback plan, and sign-off checklist.
