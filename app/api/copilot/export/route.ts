@@ -14,8 +14,8 @@ type Analytics = {
   average_score?: number | null;
   interview_type_scores?: Array<{ interview_type: string; report_count: number; average_score: number | null }>;
   competency_scores?: Array<{ interview_type: string; competency: string; assessment_count: number; average_score: number | null }>;
-  specialization_scores?: Array<{ specialization: string; report_count: number; average_score: number | null }>;
-  batch_scores?: Array<{ batch_name: string; report_count: number; average_score: number | null }>;
+  specialization_scores?: Array<{ interview_type: string; specialization: string; report_count: number; average_score: number | null }>;
+  batch_scores?: Array<{ interview_type: string; batch_name: string; report_count: number; average_score: number | null }>;
   monthly_trend?: Array<{ month: string; report_count: number; average_score: number | null }>;
 };
 
@@ -23,7 +23,33 @@ function array<T>(value: unknown): T[] {
   return Array.isArray(value) ? value as T[] : [];
 }
 
-function reportSheets(title: string, scope: string, period: string, analytics: Analytics, rankings: unknown): WorkbookSheet[] {
+type SessionBreakdown = {
+  total_sessions: number;
+  other_or_unclassified_sessions: number;
+  by_type: {
+    HR: { sessions: number; completed_sessions: number; saved_reports: number; sessions_without_saved_report: number; completed_sessions_awaiting_assessment: number };
+    DOMAIN: { sessions: number; completed_sessions: number; saved_reports: number; sessions_without_saved_report: number; completed_sessions_awaiting_assessment: number };
+  };
+};
+
+type RankedStudentRow = {
+  rank: number;
+  name: string;
+  specialization: string | null;
+  metric_score: number;
+  report_count: number;
+  most_recent_report: string;
+};
+
+function reportSheets(title: string, scope: string, period: string, analytics: Analytics, sessionBreakdown: SessionBreakdown, rankings: unknown): WorkbookSheet[] {
+  const trackScores = array<{ interview_type: string; report_count: number; average_score: number | null }>(analytics.interview_type_scores);
+  const averageFor = (type: string) => trackScores.find((item) => item.interview_type === type)?.average_score ?? "Insufficient data";
+  const rankingResult = rankings as { eligible_students?: number; ranking_status?: string; ranked_students?: RankedStudentRow[] } | null;
+  const eligible = Number(rankingResult?.eligible_students ?? 0);
+  const smallSample = rankingResult?.ranking_status === "small_sample_listing_only" || eligible < 5;
+  const rankingInterpretation = smallSample
+    ? `Small sample (${eligible} eligible student(s)); listing only, not a meaningful cohort ranking or top-performer identification.`
+    : "Indicative ordering by practice assessment score only; not a hiring recommendation.";
   const summary: (string | number | null)[][] = [
     ["INTERVIEWIQ — Placement Analysis"],
     ["Report", title],
@@ -31,25 +57,40 @@ function reportSheets(title: string, scope: string, period: string, analytics: A
     ["Reporting period", period],
     ["Data scope", scope],
     ["Students visible", analytics.student_count ?? "Not available"],
-    ["Interview sessions", analytics.session_count ?? 0],
-    ["Completed sessions", analytics.completed_sessions ?? 0],
-    ["Pending / in progress", analytics.pending_sessions ?? 0],
-    ["Saved assessment reports", analytics.report_count ?? 0],
-    ["Average overall score", analytics.average_score ?? "Insufficient data"],
-    ["Interpretation", "Scores are practice/readiness indicators, not hiring decisions."],
+    ["Total interview sessions", sessionBreakdown.total_sessions],
+    ["HR interview sessions", sessionBreakdown.by_type.HR.sessions],
+    ["Domain interview sessions", sessionBreakdown.by_type.DOMAIN.sessions],
+    ["Other / unclassified sessions", sessionBreakdown.other_or_unclassified_sessions],
+    ["HR sessions completed, awaiting assessment", sessionBreakdown.by_type.HR.completed_sessions_awaiting_assessment],
+    ["Domain sessions completed, awaiting assessment", sessionBreakdown.by_type.DOMAIN.completed_sessions_awaiting_assessment],
+    ["Total saved assessment reports", analytics.report_count ?? 0],
+    ["HR saved assessment reports", sessionBreakdown.by_type.HR.saved_reports],
+    ["Domain saved assessment reports", sessionBreakdown.by_type.DOMAIN.saved_reports],
+    ["HR average saved report score / 100", averageFor("HR")],
+    ["Domain average saved report score / 100", averageFor("DOMAIN")],
+    ["Combined HR + Domain average", "Not calculated — the tracks use different rubrics and are not directly comparable."],
+    ["Ranking eligible students", eligible],
+    ["Ranking interpretation", rankingInterpretation],
+    ["Scoring note", "Scores are track-specific practice/readiness indicators, not hiring decisions."],
     ["Coverage note", "Only records visible to the signed-in user's current college and batch permissions are included."],
-    ["Ranking note", "The top-student sheet uses latest saved report score within the selected period; students without reports are excluded."],
+    ["Session/report distinction", "Sessions without a saved report remain sessions; completed ones are awaiting assessment, not scored zero or missing interviews."],
   ];
-  const typeRows = [["Interview type", "Report count", "Average score / 100"], ...array<{ interview_type: string; report_count: number; average_score: number | null }>(analytics.interview_type_scores).map((r) => [r.interview_type, r.report_count, r.average_score])];
+  const typeRows = [
+    ["Interview type", "Recorded sessions", "Completed sessions awaiting assessment", "Saved reports", "Average saved report score / 100"],
+    ["HR", sessionBreakdown.by_type.HR.sessions, sessionBreakdown.by_type.HR.completed_sessions_awaiting_assessment, sessionBreakdown.by_type.HR.saved_reports, averageFor("HR")],
+    ["Domain", sessionBreakdown.by_type.DOMAIN.sessions, sessionBreakdown.by_type.DOMAIN.completed_sessions_awaiting_assessment, sessionBreakdown.by_type.DOMAIN.saved_reports, averageFor("DOMAIN")],
+    ["Other / unclassified", sessionBreakdown.other_or_unclassified_sessions, "Not separately assessed", "Not available", "Not reported"],
+  ];
   const competencyRows = [["Track", "Competency", "Assessment observations", "Average score / 100"], ...array<{ interview_type: string; competency: string; assessment_count: number; average_score: number | null }>(analytics.competency_scores).map((r) => [r.interview_type, r.competency, r.assessment_count, r.average_score])];
-  const specializationRows = [["Specialization", "Report count", "Average score / 100"], ...array<{ specialization: string; report_count: number; average_score: number | null }>(analytics.specialization_scores).map((r) => [r.specialization, r.report_count, r.average_score])];
-  const batchRows = [["Batch", "Report count", "Average score / 100"], ...array<{ batch_name: string; report_count: number; average_score: number | null }>(analytics.batch_scores).map((r) => [r.batch_name, r.report_count, r.average_score])];
-  const trendRows = [["Month", "Report count", "Average score / 100"], ...array<{ month: string; report_count: number; average_score: number | null }>(analytics.monthly_trend).map((r) => [r.month, r.report_count, r.average_score])];
-  const rankingRows = [["Rank", "Student", "Specialization", "Metric score / 100", "Reports in period", "Latest report date", "Metric definition"], ...array<{
-    rank: number; name: string; specialization: string | null; metric_score: number; report_count: number; most_recent_report: string;
-  }>((rankings as { ranked_students?: unknown[] } | null)?.ranked_students).map((r) => [
-    r.rank, r.name, r.specialization ?? "Not specified", r.metric_score, r.report_count, r.most_recent_report, "Latest saved assessment report score",
-  ])];
+  const specializationRows = [["Interview type", "Specialization", "Report count", "Average score / 100"], ...array<{ interview_type: string; specialization: string; report_count: number; average_score: number | null }>(analytics.specialization_scores).map((r) => [r.interview_type, r.specialization, r.report_count, r.average_score])];
+  const batchRows = [["Interview type", "Batch", "Report count", "Average score / 100"], ...array<{ interview_type: string; batch_name: string; report_count: number; average_score: number | null }>(analytics.batch_scores).map((r) => [r.interview_type, r.batch_name, r.report_count, r.average_score])];
+  const trendRows = [["Month", "Report count"], ...array<{ month: string; report_count: number }>(analytics.monthly_trend).map((r) => [r.month, r.report_count])];
+  const rankingRows: (string | number | null)[][] = [
+    ["Rank (indicative)", "Student", "Specialization", "Metric score / 100", "Reports in period", "Latest report date", "Sample interpretation"],
+    ...(rankingResult?.ranked_students ?? []).map((r) => [
+      r.rank, r.name, r.specialization ?? "Not specified", r.metric_score, r.report_count, r.most_recent_report, rankingInterpretation,
+    ]),
+  ];
 
   return [
     { name: "Executive Summary", rows: summary },
@@ -58,10 +99,9 @@ function reportSheets(title: string, scope: string, period: string, analytics: A
     { name: "Specializations", rows: specializationRows },
     { name: "Batches", rows: batchRows },
     { name: "Monthly Trend", rows: trendRows },
-    { name: "Top Students", rows: rankingRows },
+    { name: "Student Scores", rows: rankingRows },
   ];
 }
-
 function studentSheets(snapshot: Awaited<ReturnType<typeof getMyInterviewSnapshot>>): WorkbookSheet[] {
   const interviews = snapshot.recent_interviews;
   const reports = interviews.filter((item) => item.report);
@@ -124,7 +164,7 @@ export async function POST(request: Request) {
       const analytics = placement.analytics as Analytics | null;
       if (!analytics) throw new Error("No placement analytics are available for your authorized scope.");
       const period = `Last ${periodDays} days for student ranking; aggregate analytics are all-time plus rolling 12 months.`;
-      sheets = reportSheets("Placement performance and interview analytics", placement.scope, period, analytics, rankings);
+      sheets = reportSheets("Placement performance and interview analytics", placement.scope, period, analytics, placement.session_breakdown as SessionBreakdown, rankings);
       filename = "INTERVIEWIQ-placement-analysis.xlsx";
       const gapItems = (gaps.lowest_scoring_competencies ?? []) as Array<{ interview_type: string; competency: string; assessment_count: number; average_score: number | null }>;
       sheets.splice(3, 0, {
