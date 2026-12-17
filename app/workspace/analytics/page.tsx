@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 type TypeScore = { interview_type: string; report_count: number; average_score: number | null };
 type CompetencyScore = { interview_type: "HR" | "DOMAIN"; competency: string; assessment_count: number; average_score: number | null };
-type GroupScore = { specialization?: string; batch_name?: string; report_count: number; average_score: number | null };
+type GroupScore = { interview_type: string; specialization?: string; batch_name?: string; report_count: number; average_score: number | null };
 type TrendPoint = { month: string; report_count: number; average_score: number | null };
 type AnalyticsRow = {
   student_count: number;
@@ -216,7 +216,7 @@ export default async function PlacementAnalyticsPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Metric label="Students in scope" value={Number(analytics.student_count).toLocaleString("en-IN")} note="Visible under your current access" icon={Users} />
           <Metric label="Completed interviews" value={Number(analytics.completed_sessions).toLocaleString("en-IN")} note={`${Number(analytics.session_count).toLocaleString("en-IN")} total recorded sessions`} icon={CheckCircle2} />
-          <Metric label="Average practice score" value={scoreValue(analytics.average_score)} note={`${Number(analytics.report_count).toLocaleString("en-IN")} saved assessment reports`} icon={TrendingUp} />
+          <Metric label="Saved assessment reports" value={Number(analytics.report_count).toLocaleString("en-IN")} note="HR and Domain averages are reported separately below" icon={TrendingUp} />
           <Metric label="Pending / in progress" value={Number(analytics.pending_sessions).toLocaleString("en-IN")} note="Scheduled or currently active sessions" icon={Video} />
         </div>
 
@@ -258,21 +258,21 @@ export default async function PlacementAnalyticsPage() {
 
         <div className="mt-6 grid gap-6 xl:grid-cols-2">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="font-bold text-slate-900">Specialization comparison</h2>
-            <p className="mt-1 text-sm text-slate-500">Average saved assessment score by specialization</p>
+            <h2 className="font-bold text-slate-900">Specialization comparison by track</h2>
+            <p className="mt-1 text-sm text-slate-500">Average saved score within each interview rubric; HR and Domain are not pooled.</p>
             {hasReports && analytics.specialization_scores?.length ? (
               <div className="mt-6 space-y-5">{analytics.specialization_scores.map((item) => (
-                <ScoreBar key={item.specialization} label={item.specialization ?? "Not specified"} score={item.average_score} note={`${Number(item.report_count).toLocaleString("en-IN")} reports`} />
+                <ScoreBar key={`${item.interview_type}-${item.specialization}`} label={`${item.interview_type === "HR" ? "HR" : "Domain"} · ${item.specialization ?? "Not specified"}`} score={item.average_score} note={`${Number(item.report_count).toLocaleString("en-IN")} reports`} />
               ))}</div>
             ) : <EmptyPanel>Specialization comparisons will appear after the first assessment reports are saved.</EmptyPanel>}
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="font-bold text-slate-900">Academic batch comparison</h2>
-            <p className="mt-1 text-sm text-slate-500">Average saved assessment score by configured batch</p>
+            <h2 className="font-bold text-slate-900">Academic batch comparison by track</h2>
+            <p className="mt-1 text-sm text-slate-500">Average saved score within each interview rubric; HR and Domain are not pooled.</p>
             {hasReports && analytics.batch_scores?.length ? (
               <div className="mt-6 space-y-5">{analytics.batch_scores.map((item) => (
-                <ScoreBar key={item.batch_name} label={item.batch_name ?? "Unassigned"} score={item.average_score} note={`${Number(item.report_count).toLocaleString("en-IN")} reports`} />
+                <ScoreBar key={`${item.interview_type}-${item.batch_name}`} label={`${item.interview_type === "HR" ? "HR" : "Domain"} · ${item.batch_name ?? "Unassigned"}`} score={item.average_score} note={`${Number(item.report_count).toLocaleString("en-IN")} reports`} />
               ))}</div>
             ) : <EmptyPanel>Batch comparisons will appear after batches are configured and assessed interviews are recorded.</EmptyPanel>}
           </section>
