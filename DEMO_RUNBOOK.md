@@ -40,7 +40,7 @@ Select:
 
 Explain the consent notice. Tick the consent checkbox only after it has been reviewed, then start the interview and allow microphone access.
 
-Let the interviewer ask questions and answer at least three substantive questions. For the Sales & Distribution/FMCG scenario, the interviewer is instructed to explore areas such as:
+Let the interviewer ask questions and answer 4–5 substantive questions so the demonstration has enough evidence for a useful report. The assessment endpoint accepts a minimum of three candidate-response turns, but the demo should aim for more. For the Sales & Distribution/FMCG scenario, the interviewer is instructed to explore areas such as:
 - sales planning, segmentation and territory design;
 - route-to-market and channel strategy;
 - distributor/dealer management and retail execution;
@@ -51,7 +51,7 @@ Speak one answer at a time and allow the interviewer to finish. Use the mute con
 
 ### 3. Assessment and report (2 minutes)
 
-Select **Generate my Domain assessment** after the interview has ended. The report requires at least three substantive candidate-response turns.
+Select **Generate my Domain assessment** after the interview has ended. The report requires at least three substantive candidate-response turns; aim for 4–5 during the demo for a more useful evidence sample.
 
 Show:
 - overall practice indicator;
