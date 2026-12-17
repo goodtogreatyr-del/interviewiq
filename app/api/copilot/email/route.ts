@@ -77,7 +77,6 @@ export async function POST(request: Request) {
         attachments: [{
           filename: allowedFilename,
           content: workbook.toString("base64"),
-          content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         }],
       }),
       cache: "no-store",
