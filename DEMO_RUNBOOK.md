@@ -9,8 +9,8 @@
 - Use the computer and browser where the local app has been tested.
 - Confirm the repository is on the latest `main` branch.
 - Confirm `.env.local` contains the correct Supabase URL, Supabase publishable key, and server-side OpenAI API key. Never display or share secret values.
-- Run `npm ci` once if dependencies need refreshing, then run `npm run dev`.
-- Keep the terminal window open while demonstrating.
+- Pull the latest `main` branch. Double-click `start-demo.bat` from the project folder; it checks for `.env.local`, installs dependencies if `node_modules` is missing, and runs `npm run dev`. Alternatively, run `npm ci` and `npm run dev` from CMD.
+- Keep the launcher/CMD window open while demonstrating.
 - Use a dedicated demo student account and a separate college-admin account. Do not display passwords.
 - Use separate browser profiles (or a normal browser and an Incognito window) so the admin and student sessions do not overwrite each other.
 - Test the exact microphone, speaker/headphones, browser, and network that will be used in the demo. Allow microphone access before the session.
