@@ -208,7 +208,7 @@ export async function getCompetencyGaps(context: CopilotContext) {
 
 export async function rankStudents(
   context: CopilotContext,
-  args: { metric: "latest_report_score" | "average_report_score"; specialization?: string; period_days: number; limit: number },
+  args: { metric: "latest_report_score" | "average_report_score"; interview_type: "HR" | "DOMAIN" | null; specialization?: string; period_days: number; limit: number },
 ) {
   if (context.role === "student") throw new Error("Student accounts cannot access cohort rankings.");
   const days = Math.max(1, Math.min(365, Math.trunc(args.period_days || 90)));
@@ -224,8 +224,20 @@ export async function rankStudents(
   if (profilesError) throw new Error("Student records could not be loaded for your authorized scope.");
   let visibleProfiles = (profiles ?? []) as Array<{ id: string; full_name: string; specialization: string | null; batch_id: string | null }>;
   if (args.specialization) visibleProfiles = visibleProfiles.filter((row) => row.specialization === args.specialization);
+  const requestedTypes: Array<"HR" | "DOMAIN"> = args.interview_type ? [args.interview_type] : ["HR", "DOMAIN"];
   if (!visibleProfiles.length) {
-    return { scope: context.role === "placement_staff" ? "assigned batches only" : "college scope", metric: args.metric, period_days: days, eligible_students: 0, ranked_students: [], note: "No visible students match this filter." };
+    return {
+      scope: context.role === "placement_staff" ? "assigned batches only" : "college scope",
+      metric: args.metric,
+      period_days: days,
+      requested_interview_type: args.interview_type ?? "both tracks, reported separately",
+      rankings_by_type: requestedTypes.map((interview_type) => ({
+        interview_type, eligible_students: 0, ranking_status: "small_sample_listing_only",
+        sample_warning: "No students with a saved assessment match this track and period.",
+        ranked_students: [],
+      })),
+      note: "No pooled cross-track ranking is produced.",
+    };
   }
 
   const studentById = new Map(visibleProfiles.map((student) => [student.id, student]));
@@ -244,44 +256,59 @@ export async function rankStudents(
     id: string; interview_id: string; overall_score: number | null; created_at: string;
     interview_sessions: { student_id: string; interview_type: string; status: string } | Array<{ student_id: string; interview_type: string; status: string }>;
   };
-  const byStudent = new Map<string, Array<{ score: number; date: string; type: string }>>();
+  const byStudentAndType = new Map<string, Array<{ score: number; date: string }>>();
   for (const report of (reports ?? []) as unknown as NestedReport[]) {
     const relation = Array.isArray(report.interview_sessions) ? report.interview_sessions[0] : report.interview_sessions;
     if (!relation || relation.status !== "completed" || !studentById.has(relation.student_id) || report.overall_score === null) continue;
-    const list = byStudent.get(relation.student_id) ?? [];
-    list.push({ score: Number(report.overall_score), date: report.created_at, type: relation.interview_type });
-    byStudent.set(relation.student_id, list);
+    if (relation.interview_type !== "HR" && relation.interview_type !== "DOMAIN") continue;
+    if (args.interview_type && relation.interview_type !== args.interview_type) continue;
+    const key = `${relation.student_id}::${relation.interview_type}`;
+    const list = byStudentAndType.get(key) ?? [];
+    list.push({ score: Number(report.overall_score), date: report.created_at });
+    byStudentAndType.set(key, list);
   }
 
-  const ranked = [...byStudent.entries()].map(([studentId, results]) => {
-    const ordered = [...results].sort((a, b) => b.date.localeCompare(a.date));
-    const student = studentById.get(studentId)!;
-    const score = args.metric === "latest_report_score"
-      ? ordered[0].score
-      : ordered.reduce((sum, item) => sum + item.score, 0) / ordered.length;
+  const rankingsByType = requestedTypes.map((interviewType) => {
+    const ranked = [...byStudentAndType.entries()]
+      .filter(([key]) => key.endsWith(`::${interviewType}`))
+      .map(([key, results]) => {
+        const studentId = key.slice(0, key.lastIndexOf("::"));
+        const ordered = [...results].sort((a, b) => b.date.localeCompare(a.date));
+        const student = studentById.get(studentId)!;
+        const score = args.metric === "latest_report_score"
+          ? ordered[0].score
+          : ordered.reduce((sum, item) => sum + item.score, 0) / ordered.length;
+        return {
+          name: student.full_name,
+          specialization: student.specialization,
+          report_count: ordered.length,
+          metric_score: Math.round(score * 10) / 10,
+          most_recent_report: ordered[0].date,
+        };
+      })
+      .sort((a, b) => b.metric_score - a.metric_score || a.name.localeCompare(b.name));
+    const smallSample = ranked.length < 5;
     return {
-      name: student.full_name,
-      specialization: student.specialization,
-      report_count: ordered.length,
-      metric_score: Math.round(score * 10) / 10,
-      most_recent_report: ordered[0].date,
-      interview_types_included: [...new Set(ordered.map((item) => item.type))],
+      interview_type: interviewType,
+      eligible_students: ranked.length,
+      ranking_status: smallSample ? "small_sample_listing_only" : "indicative_practice_score_ordering",
+      sample_warning: smallSample
+        ? `Only ${ranked.length} student(s) have saved ${interviewType} assessments in this period. List records only; do not identify top performers or infer cohort standing.`
+        : "Practice-score ordering within this interview type only; not a hiring recommendation.",
+      ranked_students: ranked.slice(0, limit).map((row, index) => ({ rank: index + 1, ...row })),
     };
-  }).sort((a, b) => b.metric_score - a.metric_score || a.name.localeCompare(b.name));
+  });
 
-  const smallSample = ranked.length < 5;
   return {
     scope: context.role === "placement_staff" ? "students and reports visible through assigned-batch permissions" : "authorized college scope",
-    metric: args.metric === "latest_report_score" ? "latest saved assessment report score per student" : "average of all saved assessment report scores per student",
+    metric: args.metric === "latest_report_score" ? "latest saved assessment report score within each interview type" : "average saved assessment report score within each interview type",
     period_days: days,
-    eligible_students: ranked.length,
-    ranking_status: smallSample ? "small_sample_listing_only" : "indicative_practice_score_ordering",
-    sample_warning: smallSample ? "Fewer than five students have saved assessments in this period. Show any returned rows as a limited record listing only; do not call anyone a top performer or infer a cohort ranking." : null,
-    ranked_students: ranked.slice(0, limit).map((row, index) => ({ rank: index + 1, ...row })),
-    note: "Students with no saved assessment in the selected period are excluded, not assigned zero. Ties are ordered by name. HR and Domain scores use different rubrics and must never be combined into one student score. This is practice-score ordering only, not a hiring recommendation. The dataset includes only records visible under the current user's RLS permissions.",
+    specialization: args.specialization ?? null,
+    requested_interview_type: args.interview_type ?? "both tracks, reported separately",
+    rankings_by_type: rankingsByType,
+    note: "HR and Domain rankings are calculated separately because their rubrics differ. Students with no saved assessment in the selected track and period are excluded, not assigned zero. Ties are ordered by name. Rankings are practice-score ordering only, not hiring recommendations. Only records visible under the current user's RLS permissions are included.",
   };
 }
-
 export async function getInterviewActivity(
   context: CopilotContext,
   args: { interview_type?: "HR" | "DOMAIN"; status?: "scheduled" | "in_progress" | "completed" | "cancelled"; specialization?: string; limit: number; period_days: number },
