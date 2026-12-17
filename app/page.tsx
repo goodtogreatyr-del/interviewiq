@@ -1,64 +1,23 @@
-"use client";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
 
-import Link from "next/link";
-import { useState } from "react";
-import { Activity, ArrowUpRight, BarChart3, BookOpen, BriefcaseBusiness, CalendarDays, CheckCircle2, ChevronDown, Clock3, GraduationCap, LayoutDashboard, MessageSquareText, Settings, ShieldCheck, Users, Video, Download } from "lucide-react";
+export const dynamic = "force-dynamic";
 
-const stats = [
-  { label: "Total students", value: "1,248", change: "+8.2% this month", icon: Users },
-  { label: "Interviews completed", value: "864", change: "69% completion rate", icon: CheckCircle2 },
-  { label: "Average readiness", value: "76/100", change: "+4.6 points this month", icon: Activity },
-  { label: "Pending interviews", value: "384", change: "Across all specializations", icon: Clock3 }
-];
-const students = [
-  { initials: "AS", name: "Aarav Sharma", track: "Finance", type: "Domain", score: 88, status: "Completed" },
-  { initials: "PM", name: "Priya Mehta", track: "Marketing", type: "HR + Domain", score: 84, status: "Completed" },
-  { initials: "RK", name: "Rohan Kapoor", track: "Business Analytics", type: "HR", score: 72, status: "Completed" },
-  { initials: "SI", name: "Sana Iqbal", track: "Human Resources", type: "Domain", score: 0, status: "Pending" }
-];
-const tracks = [
-  { label: "Overview", href: "/", icon: LayoutDashboard, group: "Workspace" },
-  { label: "Students", href: "/workspace/students", icon: Users, group: "Workspace" },
-  { label: "Interview activity", href: "/workspace/activity", icon: Video, group: "Workspace" },
-  { label: "Analytics & reports", href: "/workspace/analytics", icon: BarChart3, group: "Workspace" },
-  { label: "Interview tracks", href: "/workspace/tracks", icon: BookOpen, group: "Management" },
-  { label: "Schedules", href: "/workspace/schedules", icon: CalendarDays, group: "Management" },
-  { label: "Access & roles", href: "/workspace/access", icon: ShieldCheck, group: "Management" },
-  { label: "Settings", href: "/workspace/settings", icon: Settings, group: "Management" }
-];
+// The home page never shows data of its own: it sends each visitor to the right place.
+export default async function Home() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
 
-function SidebarLink({ icon: Icon, label, href, active = false }: { icon: React.ElementType; label: string; href: string; active?: boolean }) {
-  return <Link href={href} aria-current={active ? "page" : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`}><Icon size={18} strokeWidth={1.8} />{label}</Link>;
-}
+  const { data: memberships } = await supabase
+    .from("college_memberships")
+    .select("role")
+    .eq("user_id", user.id);
 
-export default function Home() {
-  const [batch, setBatch] = useState("Current batch");
-  const exportReport = () => {
-    const rows = [["Student", "Specialization", "Interview", "Readiness", "Status"], ...students.map(s => [s.name, s.track, s.type, s.score ? String(s.score) : "", s.status])];
-    const csv = rows.map(row => row.map(cell => '"' + cell.replace(/"/g, '""') + '"').join(",")).join("\\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
-    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "interviewiq-student-activity-demo.csv"; anchor.click(); URL.revokeObjectURL(url);
-  };
-  return (
-    <main className="min-h-screen md:flex">
-      <aside className="w-full border-b border-slate-200 bg-white px-5 py-5 md:min-h-screen md:w-64 md:border-b-0 md:border-r md:px-4">
-        <Link href="/" className="mb-8 flex items-center gap-3 px-2"><div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-600 text-white"><GraduationCap size={22} /></div><div><div className="text-lg font-extrabold tracking-tight text-slate-900">INTERVIEW<span className="text-indigo-600">IQ</span></div><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Placement intelligence</div></div></Link>
-        {["Workspace", "Management"].map(group => <div key={group}><div className={`mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400 ${group === "Management" ? "mt-8" : ""}`}>{group}</div><nav className="space-y-1">{tracks.filter(item => item.group === group).map(item => <SidebarLink key={item.href} icon={item.icon} label={item.label} href={item.href} active={item.href === "/"} />)}</nav></div>)}
-        <div className="mt-10 rounded-2xl bg-slate-900 p-4 text-white"><div className="mb-2 flex items-center gap-2 text-xs font-semibold text-indigo-200"><BriefcaseBusiness size={15} /> Placement team</div><p className="text-sm font-semibold">Build a more prepared graduating class.</p><p className="mt-2 text-xs leading-5 text-slate-300">Practice insights designed to support student development.</p></div>
-        <div className="mt-6 hidden items-center gap-3 border-t border-slate-100 px-2 pt-5 md:flex"><div className="grid h-9 w-9 place-items-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">AD</div><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold text-slate-800">Demo administrator</div><div className="text-xs text-slate-400">Preview role · not signed in</div></div><ChevronDown size={16} className="text-slate-400" /></div>
-      </aside>
-      <section className="min-w-0 flex-1 px-5 py-7 md:px-9 md:py-9">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm font-medium text-slate-500">Tuesday, December 15, 2026</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">Placement overview</h1><p className="mt-2 text-sm text-slate-500">Track interview progress and student placement readiness.</p></div><div className="flex items-center gap-2"><label className="sr-only" htmlFor="batch">Select batch</label><select id="batch" value={batch} onChange={e => setBatch(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 shadow-sm outline-none focus:border-indigo-500"><option>Current batch</option><option>MBA 2025–27</option><option>MBA 2024–26</option></select><button onClick={exportReport} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"><Download className="mr-2 inline" size={15} />Export CSV</button></div></header>
-        <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-800"><strong>Demo environment:</strong> all names, metrics, and scores are fictional sample data. Export downloads only the sample student activity shown below. Batch selection is a UI preview and does not filter real records.</div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map(({ label, value, change, icon: Icon }) => <div key={label} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft"><div className="flex items-center justify-between"><span className="text-sm font-medium text-slate-500">{label}</span><span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><Icon size={18} /></span></div><div className="mt-4 text-3xl font-bold tracking-tight text-slate-900">{value}</div><div className="mt-2 text-xs font-medium text-emerald-600">{change}</div></div>)}</div>
-        <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
-          <div id="readiness" className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft"><div className="flex items-start justify-between"><div><h2 className="font-bold text-slate-900">Readiness by specialization</h2><p className="mt-1 text-sm text-slate-500">Average practice score · out of 100</p></div><Link href="/workspace/analytics" className="text-xs font-semibold text-indigo-600 hover:text-indigo-800">View analytics <ArrowUpRight className="inline" size={13}/></Link></div><div className="mt-7 space-y-5">{[["Finance",82],["Marketing",78],["Human Resources",74],["Operations",71],["Business Analytics",85],["Strategy & Consulting",76]].map(([name, score]) => <div key={name as string}><div className="mb-2 flex justify-between text-sm"><span className="font-medium text-slate-700">{name}</span><span className="font-semibold tabular-nums text-slate-900">{score}/100</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${score}%` }} /></div></div>)}</div><p className="mt-5 text-[11px] text-slate-400">Illustrative sample data for interface preview.</p></div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft"><div className="flex items-center justify-between"><div><h2 className="font-bold text-slate-900">Interview mix</h2><p className="mt-1 text-sm text-slate-500">Completed practice sessions</p></div><MessageSquareText className="text-indigo-500" size={20}/></div><div className="mt-8 flex items-center justify-center"><div className="relative grid h-44 w-44 place-items-center rounded-full" style={{ background: "conic-gradient(#4f46e5 0 58%, #a5b4fc 58% 100%)" }}><div className="grid h-32 w-32 place-items-center rounded-full bg-white text-center"><div><div className="text-3xl font-bold text-slate-900">864</div><div className="text-xs text-slate-400">Sessions</div></div></div></div></div><div className="mt-7 flex justify-center gap-6 text-sm"><div className="flex items-center gap-2 text-slate-600"><span className="h-2.5 w-2.5 rounded-full bg-indigo-600"/>HR · 58%</div><div className="flex items-center gap-2 text-slate-600"><span className="h-2.5 w-2.5 rounded-full bg-indigo-300"/>Domain · 42%</div></div><p className="mt-5 text-[11px] text-slate-400">Illustrative sample data for interface preview.</p></div>
-        </div>
-        <div id="students" className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-soft"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-5"><div><h2 className="font-bold text-slate-900">Recent student activity</h2><p className="mt-1 text-sm text-slate-500">A preview of student-level interview progress.</p></div><Link href="/workspace/students" className="text-sm font-semibold text-indigo-600">View all students <ArrowUpRight className="ml-1 inline" size={15}/></Link></div><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400"><tr><th className="px-6 py-3 font-semibold">Student</th><th className="px-4 py-3 font-semibold">Specialization</th><th className="px-4 py-3 font-semibold">Interview</th><th className="px-4 py-3 font-semibold">Readiness</th><th className="px-6 py-3 font-semibold">Status</th></tr></thead><tbody className="divide-y divide-slate-100">{students.map(student => <tr key={student.name}><td className="px-6 py-4"><div className="flex items-center gap-3"><div className="grid h-9 w-9 place-items-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700">{student.initials}</div><span className="font-semibold text-slate-800">{student.name}</span></div></td><td className="px-4 py-4 text-slate-500">{student.track}</td><td className="px-4 py-4 text-slate-500">{student.type}</td><td className="px-4 py-4">{student.score ? <span className="font-semibold text-slate-800">{student.score}/100</span> : <span className="text-slate-400">—</span>}</td><td className="px-6 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${student.status === "Completed" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{student.status}</span></td></tr>)}</tbody></table></div><div className="border-t border-slate-100 px-6 py-3 text-[11px] text-slate-400">All names, scores, and metrics shown here are fictional sample data.</div></div>
-        <div className="mt-6 grid gap-4 md:grid-cols-2"><Link href="/student" className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-indigo-200"><div className="flex items-center justify-between"><div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><GraduationCap size={20}/></div><ArrowUpRight className="text-slate-300 transition group-hover:text-indigo-600" size={18}/></div><h3 className="mt-4 font-bold text-slate-900">Student interview portal</h3><p className="mt-1 text-sm text-slate-500">Preview the student experience and interview tracks.</p></Link><div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft"><div className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><ShieldCheck size={20}/></div><h3 className="mt-4 font-bold text-slate-900">Privacy-first by design</h3><p className="mt-1 text-sm text-slate-500">Role-based access and college-level data isolation must be implemented before real student records are added.</p></div></div>
-        <footer className="mt-9 text-center text-xs text-slate-400">INTERVIEWIQ · MVP interface preview · Sample data only</footer>
-      </section>
-    </main>
-  );
+  const roles = (memberships ?? []).map((membership) => membership.role);
+  if (roles.includes("college_admin") || roles.includes("placement_head") || roles.includes("placement_staff")) {
+    redirect("/workspace/overview");
+  }
+  if (roles.includes("student")) redirect("/student");
+  redirect("/login");
 }
