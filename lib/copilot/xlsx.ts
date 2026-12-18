@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 
-export type WorkbookCell = string | number | null | undefined;
+export type WorkbookStyle = "good" | "warn" | "bad" | "band";
+export type WorkbookCell = string | number | null | undefined | { v: string | number | null | undefined; style?: WorkbookStyle };
 export type WorkbookSheet = { name: string; rows: WorkbookCell[][] };
 
 function escapeXml(value: string) {
@@ -18,23 +19,34 @@ function columnName(index: number) {
   return result;
 }
 
+function cellValue(cell: WorkbookCell): string | number | null | undefined {
+  return cell !== null && typeof cell === "object" ? cell.v : cell;
+}
+
+function styleIndex(cell: WorkbookCell): number {
+  if (cell === null || typeof cell !== "object") return 0;
+  return cell.style === "good" ? 2 : cell.style === "warn" ? 3 : cell.style === "bad" ? 4 : cell.style === "band" ? 5 : 0;
+}
+
 function worksheetXml(rows: WorkbookCell[][]) {
   const safeRows = rows.length ? rows : [["No records"]];
   const maxColumns = Math.max(1, ...safeRows.map((row) => row.length));
   const rowXml = safeRows.map((row, rowIndex) => {
-    const cells = row.map((value, columnIndex) => {
+    const cells = row.map((cell, columnIndex) => {
       const ref = `${columnName(columnIndex)}${rowIndex + 1}`;
+      const value = cellValue(cell);
+      const styleId = rowIndex === 0 ? 1 : styleIndex(cell);
       if (typeof value === "number" && Number.isFinite(value)) {
-        return `<c r="${ref}" s="${rowIndex === 0 ? 1 : 0}"><v>${value}</v></c>`;
+        return `<c r="${ref}" s="${styleId}"><v>${value}</v></c>`;
       }
       const text = value === null || value === undefined ? "" : String(value);
-      return `<c r="${ref}" s="${rowIndex === 0 ? 1 : 0}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(text)}</t></is></c>`;
+      return `<c r="${ref}" s="${styleId}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(text)}</t></is></c>`;
     }).join("");
     return `<row r="${rowIndex + 1}">${cells}</row>`;
   }).join("");
 
   const cols = Array.from({ length: maxColumns }, (_, index) => {
-    const width = Math.min(42, Math.max(12, ...safeRows.map((row) => String(row[index] ?? "").length)));
+    const width = Math.min(42, Math.max(12, ...safeRows.map((row) => String(cellValue(row[index]) ?? "").length)));
     return `<col min="${index + 1}" max="${index + 1}" width="${width + 2}" customWidth="1"/>`;
   }).join("");
 
@@ -117,7 +129,7 @@ function zipStored(files: Array<{ name: string; content: string }>) {
 }
 
 export function buildXlsx(sheets: WorkbookSheet[]) {
-  if (!sheets.length || sheets.length > 12) throw new Error("A workbook must contain between 1 and 12 sheets.");
+  if (!sheets.length || sheets.length > 20) throw new Error("A workbook must contain between 1 and 20 sheets.");
   const names = new Set<string>();
   for (const sheet of sheets) {
     if (!sheet.name || sheet.name.length > 31 || /[\\/*?:\[\]]/.test(sheet.name) || names.has(sheet.name)) {
@@ -137,7 +149,7 @@ export function buildXlsx(sheets: WorkbookSheet[]) {
     { name: "_rels/.rels", content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
     { name: "xl/workbook.xml", content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${workbookSheets}</sheets></workbook>` },
     { name: "xl/_rels/workbook.xml.rels", content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
-    { name: "xl/styles.xml", content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Aptos"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Aptos"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF263B73"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>` },
+    { name: "xl/styles.xml", content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="6"><font><sz val="11"/><name val="Aptos"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Aptos"/></font><font><b/><color rgb="FF006100"/><sz val="11"/><name val="Aptos"/></font><font><b/><color rgb="FF9C5700"/><sz val="11"/><name val="Aptos"/></font><font><b/><color rgb="FF9C0006"/><sz val="11"/><name val="Aptos"/></font><font><b/><color rgb="FF1F2937"/><sz val="11"/><name val="Aptos"/></font></fonts><fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF263B73"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFEB9C"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E9F0"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" horizontal="center"/></xf><xf numFmtId="0" fontId="4" fillId="5" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" horizontal="center"/></xf><xf numFmtId="0" fontId="5" fillId="6" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>` },
     ...sheets.map((sheet, index) => ({ name: `xl/worksheets/sheet${index + 1}.xml`, content: worksheetXml(sheet.rows) })),
   ];
 
