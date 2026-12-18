@@ -95,11 +95,29 @@ export default function DomainReportHistory() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not generate this Domain assessment.");
       await loadReports();
+      window.dispatchEvent(new Event("interviewiq:domain-report-saved"));
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Could not generate this Domain assessment.";
       setItemErrors((items) => ({ ...items, [interviewId]: message }));
     } finally {
       setGeneratingId(null);
+    }
+  }
+
+  async function dismissPending(interviewId: string) {
+    setItemErrors((items) => { const next = { ...items }; delete next[interviewId]; return next; });
+    try {
+      const response = await fetch("/api/interviews/domain/dismiss", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ interviewId }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error ?? "Could not remove this interview.");
+      await loadReports();
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Could not remove this interview.";
+      setItemErrors((items) => ({ ...items, [interviewId]: message }));
     }
   }
 
@@ -147,6 +165,15 @@ export default function DomainReportHistory() {
                   <p className="text-sm font-semibold text-slate-800">{contextLabel(session.interview_context)}</p>
                   <p className="mt-1 text-xs text-slate-500">Completed {session.completed_at ? new Date(session.completed_at).toLocaleString() : "recently"}</p>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => void dismissPending(session.id)}
+                  disabled={generatingId !== null}
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  title="Remove this interview from the list. Your college can still see that it took place."
+                >
+                  Dismiss
+                </button>
                 <button
                   onClick={() => void generatePendingAssessment(session.id)}
                   disabled={generatingId !== null}
@@ -154,6 +181,7 @@ export default function DomainReportHistory() {
                 >
                   <Sparkles size={15} />{generatingId === session.id ? "Generating…" : "Generate assessment"}
                 </button>
+                </div>
               </div>
               {itemErrors[session.id] && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{itemErrors[session.id]}</p>}
               </div>

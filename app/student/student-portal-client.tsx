@@ -7,6 +7,7 @@ import HrVoiceInterview from "./hr-voice-interview";
 import HrReportHistory from "./hr-report-history";
 import DomainVoiceInterview from "./domain-voice-interview";
 import DomainReportHistory from "./domain-report-history";
+import GrowthDashboard from "./growth-dashboard";
 
 export default function StudentPortal() {
   const [track, setTrack] = useState<"hr" | "domain">("hr");
@@ -72,6 +73,8 @@ export default function StudentPortal() {
         <section className="mt-10 rounded-3xl bg-slate-900 p-7 text-white md:p-10">
           <div className="max-w-2xl"><div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-indigo-200"><Sparkles size={14} /> Your placement preparation space</div><h1 className="mt-5 text-3xl font-bold tracking-tight md:text-4xl">Build confidence. Practice with purpose.</h1><p className="mt-4 text-sm leading-6 text-slate-300">Practice professional interviews in English, receive structured feedback, and identify the skills you can strengthen before placement season.</p></div>
         </section>
+
+        <GrowthDashboard />
 
         <section className="mt-8">
           <div className="mb-4"><h2 className="text-xl font-bold text-slate-900">Choose your interview</h2><p className="mt-1 text-sm text-slate-500">Choose a practice track to begin your interview.</p></div>
