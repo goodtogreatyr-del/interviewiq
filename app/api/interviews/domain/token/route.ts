@@ -219,7 +219,7 @@ TARGETED ROLE PRACTICE
 This candidate is preparing for a specific opportunity. Role: ${fixedRole}.${targetCompany ? ` Company: ${targetCompany}.` : " Company: not specified."} Industry context: ${industryLabel}.
 Make this feel like a real interview for that role: frame every question around what a ${fixedRole} actually does, the decisions they own, the KPIs they are measured on, their stakeholders, and the commercial context of ${targetCompany || `a typical employer in the ${industryLabel} industry`}.
 ${practiceMode === "company_role" ? `COMPANY AND ROLE MODE
-- Open by briefly welcoming the candidate to a practice interview for the ${fixedRole} role at ${targetCompany}, then ask one short question on why this company and this role.
+- Open by briefly welcoming the candidate to a practice interview for the ${fixedRole} role at ${targetCompany}. Then, if the COMPANY CLARITY rule below applies, ask that clarifying question first; otherwise ask one short question on why this company and this role.
 - Cover the company's likely business model, customers, competitive position and where the ${fixedRole} role creates value, using only widely known, stable, general public understanding of the company or its sector.
 - Do NOT invent or state specific financial figures, recent events, internal policies, targets, or the company's actual interview process. If you are unsure about a fact, do not assert it: frame the question as a scenario with explicit assumptions (for example "Suppose a company like ${targetCompany} faces...") or ask the candidate what they know and probe their reasoning.
 - Mix in role-fit and motivation questions, then move to applied business cases a ${fixedRole} at this company or industry would realistically face.` : `JOB DESCRIPTION MODE
@@ -230,7 +230,7 @@ ${practiceMode === "company_role" ? `COMPANY AND ROLE MODE
 <<<JOB_DESCRIPTION
 ${jobDescription}
 JOB_DESCRIPTION>>>`}
-${targetCompany ? `COMPANY CLARITY: If the company name could refer to more than one company, is unfamiliar to you, or the company runs several different businesses, ask the candidate ONE short clarifying question first (for example which business or division this role is in) and then continue using their answer. The candidate's selected industry is the reference: do not argue with it and never guess facts about the company.\n` : ""}Keep to one question at a time and keep the interview a fair practice assessment, not a hiring decision.
+${targetCompany ? `COMPANY CLARITY (this takes priority over every other opening instruction): If the company name is an abbreviation or short generic name, could refer to more than one company, is a group or conglomerate running several different businesses, or is unfamiliar to you, your FIRST question after the welcome must be ONE short clarifying question (which exact company, business or division this role is in). Do not ask anything else first. Then continue using their answer. The candidate's selected industry is the reference: do not argue with it and never guess facts about the company.\n` : ""}Keep to one question at a time and keep the interview a fair practice assessment, not a hiring decision.
 `;
 
   const instructions = `You are INTERVIEWIQ, a professional MBA domain interviewer conducting a structured practice interview in English.
