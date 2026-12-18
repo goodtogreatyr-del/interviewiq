@@ -39,6 +39,7 @@ const NAV = [
   ["Students", "/workspace/students", Users],
   ["Interview activity", "/workspace/activity", Video],
   ["Analytics & reports", "/workspace/analytics", Activity],
+  ["Improvement hub", "/workspace/improvement", TrendingUp],
   ["Interview tracks", "/workspace/tracks", BookOpen],
 ] as const;
 
