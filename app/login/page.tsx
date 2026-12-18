@@ -41,20 +41,8 @@ export default function LoginPage() {
     }
 
     const roles = (memberships ?? []).map((membership) => membership.role);
-    if (roles.includes("college_admin") || roles.includes("placement_head")) {
-      router.push("/admin/invitations");
-      router.refresh();
-      return;
-    }
-
-    if (roles.includes("student")) {
-      router.push("/student");
-      router.refresh();
-      return;
-    }
-
-    if (roles.includes("placement_staff")) {
-      router.push("/workspace/overview");
+    if (roles.includes("college_admin") || roles.includes("placement_head") || roles.includes("student") || roles.includes("placement_staff")) {
+      router.push("/");
       router.refresh();
       return;
     }
