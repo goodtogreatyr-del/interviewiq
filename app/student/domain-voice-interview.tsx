@@ -30,6 +30,8 @@ const rubricLabels: Record<string, string> = {
 export default function DomainVoiceInterview({
   specialization,
   industry,
+  specializationOther = "",
+  industryOther = "",
   practiceMode = "standard",
   targetRole = "",
   targetCompany = "",
@@ -39,6 +41,8 @@ export default function DomainVoiceInterview({
 }: {
   specialization: string;
   industry: string;
+  specializationOther?: string;
+  industryOther?: string;
   practiceMode?: "standard" | "company_role" | "job_description";
   targetRole?: string;
   targetCompany?: string;
@@ -53,9 +57,11 @@ export default function DomainVoiceInterview({
   const [interviewId, setInterviewId] = useState<string | null>(null);
   const [assessing, setAssessing] = useState(false);
   const [assessment, setAssessment] = useState<Assessment | null>(null);
+  const domainLabel = specialization === "Other" && specializationOther ? specializationOther : specialization;
+  const industryLabel = industry === "Other" && industryOther ? industryOther : industry;
   const targetLabel = practiceMode === "standard" || !targetRole ? "" : `${targetRole}${targetCompany ? ` at ${targetCompany}` : ""}`;
-  const [activeContext, setActiveContext] = useState({ specialization, industry, targetLabel });
-  const displayContext = status === "idle" ? { specialization, industry, targetLabel } : activeContext;
+  const [activeContext, setActiveContext] = useState({ specialization: domainLabel, industry: industryLabel, targetLabel });
+  const displayContext = status === "idle" ? { specialization: domainLabel, industry: industryLabel, targetLabel } : activeContext;
 
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -97,8 +103,8 @@ export default function DomainVoiceInterview({
       setError("Complete the role details above before starting a targeted interview.");
       return;
     }
-    const selectedContext = { specialization, industry };
-    setActiveContext({ ...selectedContext, targetLabel });
+    const selectedContext = { specialization, industry, specializationOther, industryOther };
+    setActiveContext({ specialization: domainLabel, industry: industryLabel, targetLabel });
     setError("");
     setAssessment(null);
     setTranscript([]);
@@ -237,7 +243,7 @@ export default function DomainVoiceInterview({
     setAssessment(null);
     setError("");
     setMuted(false);
-    setActiveContext({ specialization, industry, targetLabel });
+    setActiveContext({ specialization: domainLabel, industry: industryLabel, targetLabel });
     setStatus("idle");
   }
 
