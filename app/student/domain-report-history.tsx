@@ -63,6 +63,8 @@ export default function DomainReportHistory() {
   const [loading, setLoading] = useState(true);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [itemErrors, setItemErrors] = useState<Record<string, string>>({});
 
   async function loadReports() {
     setLoading(true);
@@ -83,6 +85,7 @@ export default function DomainReportHistory() {
   async function generatePendingAssessment(interviewId: string) {
     setGeneratingId(interviewId);
     setError("");
+    setItemErrors((items) => { const next = { ...items }; delete next[interviewId]; return next; });
     try {
       const response = await fetch("/api/interviews/domain/assess", {
         method: "POST",
@@ -93,7 +96,8 @@ export default function DomainReportHistory() {
       if (!response.ok) throw new Error(data.error ?? "Could not generate this Domain assessment.");
       await loadReports();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not generate this Domain assessment.");
+      const message = caught instanceof Error ? caught.message : "Could not generate this Domain assessment.";
+      setItemErrors((items) => ({ ...items, [interviewId]: message }));
     } finally {
       setGeneratingId(null);
     }
@@ -102,9 +106,21 @@ export default function DomainReportHistory() {
   useEffect(() => {
     void loadReports();
     const handleSaved = () => { void loadReports(); };
+    const handleCurrent = (event: Event) => {
+      const detail = (event as CustomEvent<{ interviewId: string | null }>).detail;
+      setCurrentId(detail?.interviewId ?? null);
+      setItemErrors({});
+      void loadReports();
+    };
     window.addEventListener("interviewiq:domain-report-saved", handleSaved);
-    return () => window.removeEventListener("interviewiq:domain-report-saved", handleSaved);
+    window.addEventListener("interviewiq:domain-session-current", handleCurrent);
+    return () => {
+      window.removeEventListener("interviewiq:domain-report-saved", handleSaved);
+      window.removeEventListener("interviewiq:domain-session-current", handleCurrent);
+    };
   }, []);
+
+  const visiblePending = pendingSessions.filter((session) => session.id !== currentId);
 
   return (
     <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -113,19 +129,20 @@ export default function DomainReportHistory() {
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900"><FileText size={19} className="text-indigo-600" /> My Domain assessment history</h2>
           <p className="mt-1 text-sm text-slate-500">Your saved specialization and industry practice reports.</p>
         </div>
-        <button onClick={() => void loadReports()} disabled={loading || generatingId !== null} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} /> Refresh</button>
+        <button onClick={() => { setItemErrors({}); void loadReports(); }} disabled={loading || generatingId !== null} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} /> Refresh</button>
       </div>
 
       {loading && <p className="mt-5 text-sm text-slate-500">Loading your saved domain reports…</p>}
       {error && <p role="alert" className="mt-5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
-      {!loading && pendingSessions.length > 0 && (
+      {!loading && visiblePending.length > 0 && (
         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
-          <h3 className="font-semibold text-amber-950">Completed interviews awaiting assessment</h3>
-          <p className="mt-1 text-sm leading-5 text-amber-900">Generate a report for a completed interview, including one you finished before refreshing this page.</p>
+          <h3 className="font-semibold text-amber-950">{currentId ? "Earlier interviews awaiting assessment" : "Completed interviews awaiting assessment"}</h3>
+          <p className="mt-1 text-sm leading-5 text-amber-900">{currentId ? "Older completed interviews that do not have a report yet. Your latest interview is assessed with the button in the interview card above." : "Generate a report for a completed interview, including one you finished before refreshing this page."}</p>
           <div className="mt-3 space-y-2">
-            {pendingSessions.map((session) => (
-              <div key={session.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3">
+            {visiblePending.map((session) => (
+              <div key={session.id} className="rounded-lg bg-white p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-slate-800">{contextLabel(session.interview_context)}</p>
                   <p className="mt-1 text-xs text-slate-500">Completed {session.completed_at ? new Date(session.completed_at).toLocaleString() : "recently"}</p>
@@ -138,12 +155,14 @@ export default function DomainReportHistory() {
                   <Sparkles size={15} />{generatingId === session.id ? "Generating…" : "Generate assessment"}
                 </button>
               </div>
+              {itemErrors[session.id] && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{itemErrors[session.id]}</p>}
+              </div>
             ))}
           </div>
         </div>
       )}
 
-      {!loading && !error && reports.length === 0 && pendingSessions.length === 0 && <p className="mt-5 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">No saved Domain assessments yet. Complete a domain practice interview and generate your first report.</p>}
+      {!loading && !error && reports.length === 0 && visiblePending.length === 0 && !currentId && <p className="mt-5 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">No saved Domain assessments yet. Complete a domain practice interview and generate your first report.</p>}
 
       <div className="mt-5 space-y-4">
         {reports.map((report) => {
