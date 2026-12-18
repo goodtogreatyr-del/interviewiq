@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { FileText, RefreshCw, Sparkles } from "lucide-react";
 
-type DomainContext = { specialization?: string; industry?: string };
+type DomainContext = { specialization?: string; industry?: string; target_role?: string; target_company?: string };
 type InterviewRelation = {
   interview_type: string;
   interview_context: DomainContext | null;
@@ -51,7 +51,8 @@ function contextFromRelation(relation: InterviewRelation): DomainContext {
 }
 
 function contextLabel(context: DomainContext | null) {
-  return `${context?.specialization ?? "MBA"} · ${context?.industry ?? "Industry not specified"}`;
+  const target = context?.target_role ? ` · ${context.target_role}${context.target_company ? ` at ${context.target_company}` : ""}` : "";
+  return `${context?.specialization ?? "MBA"} · ${context?.industry ?? "Industry not specified"}${target}`;
 }
 
 export default function DomainReportHistory() {
@@ -150,7 +151,7 @@ export default function DomainReportHistory() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="font-semibold text-slate-900">Domain practice assessment</p>
-                  <p className="mt-1 text-xs text-slate-500">{context.specialization ?? "MBA"} · {context.industry ?? "Industry not specified"}</p>
+                  <p className="mt-1 text-xs text-slate-500">{contextLabel(context)}</p>
                   <p className="mt-1 text-xs text-slate-400">{new Date(report.created_at).toLocaleString()}</p>
                 </div>
                 <div className="text-right"><p className="text-2xl font-bold text-indigo-700">{Math.round(Number(report.overall_score))}<span className="text-sm font-medium text-slate-400"> / 100</span></p><p className="text-xs text-slate-500">Practice indicator</p></div>
