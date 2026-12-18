@@ -200,9 +200,13 @@ function wordsOf(text: string): string[] {
 
 export function postMentionsRole(text: string, keyword: string | null): boolean {
   if (!keyword) return true;
-  const have = new Set(wordsOf(text));
   const need = wordsOf(keyword);
-  return need.length > 0 && need.every((w) => have.has(w));
+  if (need.length === 0) return false;
+  // The role must appear as a phrase (words next to each other, in order), so
+  // "Sales Executive" matches "Sales Executives" but not "Executive Assistant to Sales Director".
+  const hay = " " + wordsOf(text).join(" ") + " ";
+  const phrase = need.join(" ");
+  return hay.includes(" " + phrase + " ") || hay.includes(" " + phrase + "s ");
 }
 
 function cityFromText(text: string): string {
