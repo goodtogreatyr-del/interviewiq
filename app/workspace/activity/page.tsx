@@ -42,6 +42,7 @@ type InterviewRow = {
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
+  interview_context: Record<string, unknown> | null;
   student_profiles: StudentRelation | StudentRelation[] | null;
 };
 type ReportRow = {
@@ -70,6 +71,13 @@ function formatDate(value: string | null) {
         hour: "2-digit",
         minute: "2-digit",
       }).format(date);
+}
+
+function targetLabel(context: Record<string, unknown> | null) {
+  const role = typeof context?.target_role === "string" ? context.target_role.trim() : "";
+  const company = typeof context?.target_company === "string" ? context.target_company.trim() : "";
+  if (!role) return null;
+  return company ? `${role} at ${company}` : role;
 }
 
 function statusClass(status: string) {
@@ -154,7 +162,7 @@ export default async function InterviewActivityPage({
   let sessionQuery = supabase
     .from("interview_sessions")
     .select(
-      "id, student_id, interview_type, status, created_at, started_at, completed_at, student_profiles!interview_sessions_student_college_fkey!inner(full_name, specialization, batch_id)",
+      "id, student_id, interview_type, status, created_at, started_at, completed_at, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(full_name, specialization, batch_id)",
       { count: "exact" }
     )
     .eq("college_id", collegeId)
@@ -274,9 +282,9 @@ export default async function InterviewActivityPage({
             <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-500"><Clock3 size={14} /> Updated when the page is refreshed</div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full min-w-[1000px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400">
-                <tr><th className="px-5 py-3 font-semibold md:px-6">Student</th><th className="px-4 py-3 font-semibold">Interview</th><th className="px-4 py-3 font-semibold">Batch</th><th className="px-4 py-3 font-semibold">Status</th><th className="px-4 py-3 font-semibold">Activity date</th><th className="px-5 py-3 font-semibold md:px-6">Practice score</th></tr>
+                <tr><th className="px-5 py-3 font-semibold md:px-6">Student</th><th className="px-4 py-3 font-semibold">Interview</th><th className="px-4 py-3 font-semibold">Target role / company</th><th className="px-4 py-3 font-semibold">Batch</th><th className="px-4 py-3 font-semibold">Status</th><th className="px-4 py-3 font-semibold">Activity date</th><th className="px-5 py-3 font-semibold md:px-6">Practice score</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {sessions.map((session) => {
@@ -289,6 +297,7 @@ export default async function InterviewActivityPage({
                         <p className="mt-1 text-xs text-slate-400">{related?.specialization || "Specialization not specified"}</p>
                       </td>
                       <td className="px-4 py-4 text-slate-600">{session.interview_type === "HR" ? "HR interview" : "Domain interview"}<p className="mt-1 text-[11px] text-slate-400">ID {session.id.slice(0, 8)}</p></td>
+                      <td className="px-4 py-4 text-slate-600">{targetLabel(session.interview_context) ?? <span className="text-slate-400">{session.interview_type === "DOMAIN" ? "General practice" : "—"}</span>}</td>
                       <td className="px-4 py-4 text-slate-600">{related?.batch_id ? batchNames.get(related.batch_id) ?? "Assigned batch" : "Not assigned"}</td>
                       <td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(session.status)}`}>{session.status.replaceAll("_", " ")}</span></td>
                       <td className="px-4 py-4 whitespace-nowrap text-slate-500">{formatDate(session.completed_at ?? session.started_at ?? session.created_at)}</td>
@@ -296,7 +305,7 @@ export default async function InterviewActivityPage({
                     </tr>
                   );
                 })}
-                {sessions.length === 0 && <tr><td colSpan={6} className="px-6 py-14 text-center"><p className="font-semibold text-slate-700">No interview records found</p><p className="mt-1 text-sm text-slate-500">Try adjusting the filters, or check whether students have started their practice sessions.</p></td></tr>}
+                {sessions.length === 0 && <tr><td colSpan={7} className="px-6 py-14 text-center"><p className="font-semibold text-slate-700">No interview records found</p><p className="mt-1 text-sm text-slate-500">Try adjusting the filters, or check whether students have started their practice sessions.</p></td></tr>}
               </tbody>
             </table>
           </div>
