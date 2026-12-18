@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Users,
   Video,
+  TrendingUp,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
@@ -56,6 +57,7 @@ const nav = [
   ["Students", "/workspace/students", Users],
   ["Interview activity", "/workspace/activity", Video],
   ["Analytics & reports", "/workspace/analytics", Activity],
+  ["Improvement hub", "/workspace/improvement", TrendingUp],
   ["Interview tracks", "/workspace/tracks", BookOpen],
 ] as const;
 
