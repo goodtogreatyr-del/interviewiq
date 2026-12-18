@@ -37,7 +37,11 @@ export async function POST(request: Request) {
       const { data: source } = await supabase.from("job_sources").select("id, kind, actor_id, input_template, only_flagged").eq("kind", body.kind).maybeSingle();
       if (!source) return NextResponse.json({ error: "Source not found" }, { status: 404 });
       if (!String(source.actor_id ?? "").trim()) return NextResponse.json({ error: "Type an actor name for this source and save first." }, { status: 400 });
-      const plan = (body.keyword ? cfg.plans.find((p) => p.keyword === body.keyword) : cfg.plans[0]) ?? null;
+      // Prefer a keyword that actually uses this portal (for iimjobs, a management / finance one), else the first keyword.
+      const usable = cfg.plans.filter((p) => p.portals.includes(source.kind));
+      const plan = (body.keyword
+        ? cfg.plans.find((p) => p.keyword === body.keyword)
+        : (source.kind === "iimjobs" ? usable.find((p) => p.management_flag) : undefined) ?? usable[0] ?? cfg.plans[0]) ?? null;
       if (!plan) return NextResponse.json({ error: "Add at least one search keyword first (Search plans tab)." }, { status: 400 });
       const testCfg = {
         ...cfg,
