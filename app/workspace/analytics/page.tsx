@@ -302,7 +302,7 @@ export default async function PlacementAnalyticsPage() {
           <Link href="/workspace/activity" className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">View interview activity</Link>
         </section>
 
-        <footer className="mt-8 text-center text-xs leading-5 text-slate-400">INTERVIEWIQ · Aggregates respect college and assigned-batch access · Practice assessments are developmental indicators, not automated hiring decisions.</footer>
+        <footer className="mt-8 text-center text-xs leading-5 text-slate-400">INTERVIEWIQ · Aggregates respect college access · Practice assessments are developmental indicators, not automated hiring decisions.</footer>
       </section>
     </main>
   );
