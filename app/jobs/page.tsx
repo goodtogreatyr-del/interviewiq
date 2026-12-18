@@ -153,7 +153,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                   <div className="mt-3 flex flex-wrap gap-1.5">{job.skills.slice(0, 6).map((s: string) => <span key={s} className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">{s}</span>)}</div>
                 )}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <a href={`/api/jobs/go/${job.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Apply on {PORTALS[job.portal as string] ?? "portal"} <ExternalLink size={14} /></a>
+                  <a href={`/api/jobs/go/${job.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">{job.portal === "linkedin_post" ? "View post" : `Apply on ${PORTALS[job.portal as string] ?? "portal"}`} <ExternalLink size={14} /></a>
                   {!isTeam && <JobActions jobId={job.id as string} applied={act?.applied ?? false} saved={act?.saved ?? false} />}
                 </div>
               </li>
