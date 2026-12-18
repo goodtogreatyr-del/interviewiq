@@ -69,6 +69,8 @@ type TranscriptEntry = { speaker?: string; text?: string };
 type DomainContext = {
   specialization?: string;
   industry?: string;
+  specialization_other?: string;
+  industry_other?: string;
   practice_mode?: string;
   target_role?: string;
   target_company?: string;
@@ -135,8 +137,12 @@ export async function POST(request: Request) {
   }
 
   const context = (interview.interview_context ?? {}) as DomainContext;
-  const specialization = typeof context.specialization === "string" ? context.specialization : "MBA";
-  const industry = typeof context.industry === "string" ? context.industry : "General business";
+  const specializationBase = typeof context.specialization === "string" ? context.specialization : "MBA";
+  const industryBase = typeof context.industry === "string" ? context.industry : "General business";
+  const specialization = specializationBase === "Other" && typeof context.specialization_other === "string" && context.specialization_other.trim()
+    ? context.specialization_other.trim().slice(0, 60) : specializationBase;
+  const industry = industryBase === "Other" && typeof context.industry_other === "string" && context.industry_other.trim()
+    ? context.industry_other.trim().slice(0, 60) : industryBase;
   const targetRole = typeof context.target_role === "string" ? context.target_role.slice(0, 100) : "";
   const targetCompany = typeof context.target_company === "string" ? context.target_company.slice(0, 100) : "";
   const jobDescription = typeof context.job_description === "string" ? context.job_description.slice(0, 4000) : "";
