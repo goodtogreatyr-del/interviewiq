@@ -317,7 +317,7 @@ export default async function InterviewActivityPage({
               <Link aria-disabled={page >= totalPages} tabIndex={page >= totalPages ? -1 : undefined} href={pageHref(Math.min(totalPages, page + 1), status, interviewType, search)} className={`inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold ${page >= totalPages ? "pointer-events-none opacity-40" : "text-slate-600 hover:bg-slate-50"}`}>Next <ChevronRight size={14} /></Link>
             </div>
           </div>
-          <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-4 md:px-6"><p className="text-xs leading-5 text-slate-500">Records are filtered by database row-level security. Placement staff can only see students from assigned batches. Scores are practice indicators and must not be used as standalone hiring decisions.</p></div>
+          <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-4 md:px-6"><p className="text-xs leading-5 text-slate-500">Records are filtered by database row-level security. Placement staff have read-only access to their own college's records. Scores are practice indicators and must not be used as standalone hiring decisions.</p></div>
         </section>
       </section>
     </main>
