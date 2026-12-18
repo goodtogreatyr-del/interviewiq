@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { FileText, RefreshCw, Sparkles } from "lucide-react";
 
-type DomainContext = { specialization?: string; industry?: string; target_role?: string; target_company?: string };
+type DomainContext = { specialization?: string; industry?: string; specialization_other?: string; industry_other?: string; target_role?: string; target_company?: string };
 type InterviewRelation = {
   interview_type: string;
   interview_context: DomainContext | null;
@@ -52,7 +52,9 @@ function contextFromRelation(relation: InterviewRelation): DomainContext {
 
 function contextLabel(context: DomainContext | null) {
   const target = context?.target_role ? ` · ${context.target_role}${context.target_company ? ` at ${context.target_company}` : ""}` : "";
-  return `${context?.specialization ?? "MBA"} · ${context?.industry ?? "Industry not specified"}${target}`;
+  const domain = context?.specialization === "Other" && context.specialization_other ? context.specialization_other : (context?.specialization ?? "MBA");
+  const industry = context?.industry === "Other" && context.industry_other ? context.industry_other : (context?.industry ?? "Industry not specified");
+  return `${domain} · ${industry}${target}`;
 }
 
 export default function DomainReportHistory() {
