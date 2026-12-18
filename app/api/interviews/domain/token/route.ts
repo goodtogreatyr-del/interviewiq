@@ -69,17 +69,31 @@ async function fixSpelling(apiKey: string, items: Record<string, string>): Promi
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "gpt-4.1-mini",
-        instructions: "You fix only obvious spelling and capitalisation mistakes in short business labels (domain names, industry names, job titles). Do not reword, translate, expand or add anything. Keep acronyms and proper nouns as they are. If a value is already fine, return it unchanged. Reply with a JSON object using exactly the same keys.",
+        model: "gpt-4.1",
+        instructions: "You fix only obvious spelling and capitalisation mistakes in short business labels (domain names, industry names, job titles). Do not reword, translate, expand or add anything. Keep acronyms and proper nouns as they are. If a value is already fine, return it unchanged. Reply with a JSON object with the keys domain, industry and role; use an empty string for any value that was empty.",
         input: JSON.stringify(items),
-        text: { format: { type: "json_object" } },
-        max_output_tokens: 300,
-        temperature: 0,
+        text: {
+          format: {
+            type: "json_schema",
+            name: "interviewiq_label_spelling",
+            strict: true,
+            schema: {
+              type: "object",
+              additionalProperties: false,
+              required: ["domain", "industry", "role"],
+              properties: { domain: { type: "string" }, industry: { type: "string" }, role: { type: "string" } },
+            },
+          },
+        },
+        max_output_tokens: 200,
       }),
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(7000),
       cache: "no-store",
     });
-    if (!response.ok) return items;
+    if (!response.ok) {
+      console.error("Label spelling check failed:", response.status);
+      return items;
+    }
     const result = await response.json();
     const text = result.output
       ?.flatMap((item: { content?: Array<{ type?: string; text?: string }> }) => item.content ?? [])
@@ -94,7 +108,8 @@ async function fixSpelling(apiKey: string, items: Record<string, string>): Promi
       }
     }
     return fixed;
-  } catch {
+  } catch (error) {
+    console.error("Label spelling check error:", error instanceof Error ? error.message : error);
     return items;
   }
 }
