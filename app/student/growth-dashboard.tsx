@@ -5,26 +5,26 @@ import { RefreshCw, Sparkles, TrendingUp } from "lucide-react";
 import type { Growth, SkillGrowth, SkillStatus } from "@/lib/growth";
 
 const STATUS: Record<SkillStatus, { label: (s: SkillGrowth) => string; chip: string; bar: string; order: number }> = {
-  repeated: { label: (s) => `Repeated ${s.weakCount} of ${s.count}`, chip: "bg-rose-50 text-rose-700", bar: "bg-rose-500", order: 0 },
-  needs_work: { label: () => "Needs work", chip: "bg-amber-50 text-amber-700", bar: "bg-amber-500", order: 1 },
-  improving: { label: (s) => `Improving ${s.first}→${s.latest}`, chip: "bg-sky-50 text-sky-700", bar: "bg-sky-500", order: 2 },
-  fixed: { label: (s) => `Fixed ${s.first}→${s.latest}`, chip: "bg-emerald-50 text-emerald-700", bar: "bg-emerald-500", order: 3 },
+  repeated: { label: (s) => `Still weak: ${s.weakCount} of ${s.count} interviews`, chip: "bg-rose-50 text-rose-700", bar: "bg-rose-500", order: 0 },
+  needs_work: { label: () => "Weak: needs practice", chip: "bg-amber-50 text-amber-700", bar: "bg-amber-500", order: 1 },
+  improving: { label: (s) => `Improving ${s.first} → ${s.latest}`, chip: "bg-sky-50 text-sky-700", bar: "bg-sky-500", order: 2 },
+  fixed: { label: (s) => `Fixed ✓ ${s.first} → ${s.latest}`, chip: "bg-emerald-50 text-emerald-700", bar: "bg-emerald-500", order: 3 },
   steady: { label: () => "Steady", chip: "bg-slate-100 text-slate-600", bar: "bg-slate-400", order: 4 },
   new_ok: { label: () => "Okay so far", chip: "bg-slate-100 text-slate-600", bar: "bg-slate-400", order: 5 },
-  strength: { label: (s) => `Strength ${s.latest}`, chip: "bg-emerald-50 text-emerald-700", bar: "bg-emerald-500", order: 6 },
+  strength: { label: (s) => `Strong: ${s.latest}`, chip: "bg-emerald-50 text-emerald-700", bar: "bg-emerald-500", order: 6 },
 };
 
 function Trend({ points }: { points: Growth["interviews"] }) {
   const scored = points.filter((p) => p.overall !== null);
   if (scored.length < 2) return null;
-  const w = 560;
-  const h = 120;
+  const w = 360;
+  const h = 140;
   const pad = 18;
   const x = (i: number) => pad + (i * (w - pad * 2)) / (scored.length - 1);
   const y = (v: number) => h - pad - ((v / 100) * (h - pad * 2));
   const path = scored.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.overall as number).toFixed(1)}`).join(" ");
   return (
-    <figure className="mt-5">
+    <figure className="mx-auto mt-5 max-w-xl">
       <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Overall score for each interview, oldest to latest" className="w-full">
         <line x1={pad} x2={w - pad} y1={y(70)} y2={y(70)} stroke="#cbd5e1" strokeDasharray="4 4" />
         <text x={w - pad} y={y(70) - 4} textAnchor="end" fontSize="10" fill="#94a3b8">70 = strong</text>
@@ -36,7 +36,7 @@ function Trend({ points }: { points: Growth["interviews"] }) {
           </g>
         ))}
       </svg>
-      <figcaption className="mt-1 flex items-center gap-4 text-xs text-slate-400">
+      <figcaption className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-indigo-500" /> HR interview</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-violet-500" /> Domain interview</span>
         <span>Oldest to latest</span>
@@ -82,7 +82,7 @@ export default function GrowthDashboard() {
   const delta = growth && growth.firstOverall !== null && growth.latestOverall !== null ? growth.latestOverall - growth.firstOverall : null;
 
   return (
-    <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="growth-heading">
+    <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="growth-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="growth-heading" className="flex items-center gap-2 text-xl font-bold text-slate-900"><TrendingUp size={20} className="text-indigo-600" /> My growth</h2>
@@ -103,10 +103,10 @@ export default function GrowthDashboard() {
 
       {growth && growth.counts.total > 0 && (
         <>
-          <div className="mt-5 grid gap-3 md:grid-cols-3">
-            <div className="rounded-xl bg-slate-50 p-4"><div className="text-xs font-semibold text-slate-500">Assessed interviews</div><div className="mt-1 text-2xl font-bold text-slate-900">{growth.counts.total}</div><div className="mt-0.5 text-xs text-slate-500">{growth.counts.hr} HR · {growth.counts.domain} Domain</div></div>
-            <div className="rounded-xl bg-slate-50 p-4"><div className="text-xs font-semibold text-slate-500">Overall score</div><div className="mt-1 text-2xl font-bold text-slate-900">{growth.counts.total > 1 && growth.firstOverall !== null ? `${growth.firstOverall} → ${growth.latestOverall}` : growth.latestOverall ?? "—"}</div><div className={`mt-0.5 text-xs font-semibold ${delta === null ? "text-slate-500" : delta >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{delta === null || growth.counts.total < 2 ? "Take another interview to see your trend" : `${delta >= 0 ? "+" : ""}${delta} since your first`}</div></div>
-            <div className="rounded-xl bg-slate-50 p-4"><div className="text-xs font-semibold text-slate-500">Weak spots</div><div className="mt-1 text-2xl font-bold text-slate-900">{growth.fixedCount} fixed</div><div className="mt-0.5 text-xs text-slate-500">{growth.openCount} still open</div></div>
+          <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Assessed interviews</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{growth.counts.total}</div><div className="mt-0.5 text-xs text-slate-500">{growth.counts.hr} HR · {growth.counts.domain} Domain</div></div>
+            <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Overall score</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{growth.counts.total > 1 && growth.firstOverall !== null ? `${growth.firstOverall} → ${growth.latestOverall}` : growth.latestOverall ?? "—"}</div><div className={`mt-0.5 text-xs font-semibold ${delta === null ? "text-slate-500" : delta >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{delta === null || growth.counts.total < 2 ? "Needs 2+ interviews" : `${delta >= 0 ? "+" : ""}${delta} since your first`}</div></div>
+            <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Weak skills</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{growth.fixedCount} fixed</div><div className="mt-0.5 text-xs text-slate-500">{growth.openCount} still open</div></div>
           </div>
 
           <Trend points={growth.interviews} />
@@ -117,18 +117,23 @@ export default function GrowthDashboard() {
               {skills.map((skill) => {
                 const cfg = STATUS[skill.status];
                 return (
-                  <div key={skill.id} className="grid items-center gap-2 py-3 md:grid-cols-[210px_minmax(0,1fr)_150px] md:gap-4">
-                    <div><div className="text-sm font-semibold text-slate-800">{skill.label}</div><div className="text-[11px] text-slate-400">{skill.tag} · {skill.count} {skill.count === 1 ? "interview" : "interviews"}</div></div>
-                    <div className="relative h-3 rounded-full bg-slate-100" role="img" aria-label={`${skill.label}: first ${skill.first}, latest ${skill.latest} out of 100`}>
+                  <div key={skill.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 md:grid-cols-[210px_minmax(0,1fr)_200px] md:gap-4">
+                    <div className="order-1"><div className="text-sm font-semibold text-slate-800">{skill.label}</div><div className="text-[11px] text-slate-500">{skill.tag} · {skill.count} {skill.count === 1 ? "interview" : "interviews"}</div></div>
+                    <span className={`order-2 inline-flex w-fit justify-self-end rounded-full px-2.5 py-1 text-right text-xs font-semibold md:order-3 ${cfg.chip}`}>{cfg.label(skill)}</span>
+                    <div className="relative order-3 col-span-2 h-3 rounded-full bg-slate-100 md:order-2 md:col-span-1" role="img" aria-label={`${skill.label}: first ${skill.first}, latest ${skill.latest} out of 100`}>
                       <div className="absolute inset-y-0 left-0 rounded-full bg-slate-300" style={{ width: `${skill.first}%` }} />
                       <div className={`absolute inset-y-0 left-0 rounded-full opacity-90 ${cfg.bar}`} style={{ width: `${skill.latest}%`, height: skill.count > 1 ? "50%" : "100%", top: skill.count > 1 ? "25%" : 0 }} />
+                      <div className="absolute inset-y-[-3px] w-px bg-slate-400/70" style={{ left: "60%" }} aria-hidden="true" />
                     </div>
-                    <span className={`inline-flex w-fit justify-self-start rounded-full px-2.5 py-1 text-xs font-semibold md:justify-self-end ${cfg.chip}`}>{cfg.label(skill)}</span>
                   </div>
                 );
               })}
             </div>
-            <p className="mt-2 text-xs text-slate-400">Grey bar = first interview. Coloured bar = latest. 60 or below is a weak spot; 70 or above is a strength. Skills use the scores from each assessment.</p>
+            <ul className="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+              <li><span className="font-semibold text-rose-700">Still weak</span> = this skill scored below 60 in that many of your interviews. It needs your attention.</li>
+              <li><span className="font-semibold text-emerald-700">Fixed</span> = it was weak before and is now 70 or more. <span className="font-semibold text-sky-700">Improving</span> = going up.</li>
+              <li><span className="font-semibold text-emerald-700">Strong</span> = 70 or more. Grey bar = first interview, coloured bar = latest, thin line = 60.</li>
+            </ul>
           </div>
 
           <div className="mt-6 grid gap-4 md:grid-cols-2">
