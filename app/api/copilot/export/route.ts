@@ -120,13 +120,15 @@ function studentSheets(snapshot: Awaited<ReturnType<typeof getMyInterviewSnapsho
     ["Important", "Practice/readiness indicators only; not a hiring decision."],
   ];
   const history = [[
-    "Interview type", "Status", "Completed at", "Specialization", "Industry", "Overall score / 100", "Feedback",
+    "Interview type", "Status", "Completed at", "Specialization", "Industry", "Target role", "Target company", "Overall score / 100", "Feedback",
   ], ...interviews.map((item) => [
     item.interview_type,
     item.status,
     item.completed_at ?? "",
-    String(item.context?.specialization ?? ""),
-    String(item.context?.industry ?? ""),
+    String(item.context?.specialization_other ?? item.context?.specialization ?? ""),
+    String(item.context?.industry_other ?? item.context?.industry ?? ""),
+    String(item.context?.target_role ?? ""),
+    String(item.context?.target_company ?? ""),
     item.report?.overall_score ?? "",
     item.report?.feedback ?? "No saved assessment",
   ])];
@@ -169,6 +171,32 @@ export async function POST(request: Request) {
       sheets = reportSheets("Placement performance and interview analytics", placement.scope, period, analytics, placement.session_breakdown as SessionBreakdown, rankings);
       filename = "INTERVIEWIQ-placement-analysis.xlsx";
       const gapItems = (gaps.lowest_scoring_competencies ?? []) as Array<{ interview_type: string; competency: string; assessment_count: number; average_score: number | null }>;
+      const { data: targeted } = await auth.context.supabase
+        .from("interview_sessions")
+        .select("id, interview_type, status, created_at, completed_at, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(full_name, specialization)")
+        .eq("college_id", auth.context.collegeId)
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      const targetedRows = ((targeted ?? []) as unknown as Array<{
+        interview_type: string; status: string; created_at: string; completed_at: string | null;
+        interview_context: Record<string, unknown> | null;
+        student_profiles: { full_name: string; specialization: string | null } | { full_name: string; specialization: string | null }[] | null;
+      }>).filter((row) => typeof row.interview_context?.target_role === "string" && row.interview_context.target_role)
+        .map((row) => {
+          const profile = Array.isArray(row.student_profiles) ? row.student_profiles[0] : row.student_profiles;
+          return [
+            profile?.full_name ?? "Student record unavailable",
+            row.interview_type === "HR" ? "HR" : "Domain",
+            String(row.interview_context?.target_role ?? ""),
+            String(row.interview_context?.target_company ?? "Not specified"),
+            row.status,
+            (row.completed_at ?? row.created_at).slice(0, 10),
+          ];
+        });
+      sheets.push({
+        name: "Targeted Practice",
+        rows: [["Student", "Interview type", "Target role", "Target company", "Status", "Date"], ...(targetedRows.length ? targetedRows : [["No role or company specific practice recorded yet", "", "", "", "", ""]])],
+      });
       sheets.splice(3, 0, {
         name: "Priority Gaps",
         rows: [["Track", "Competency", "Assessment observations", "Average score / 100"], ...gapItems.map((item) => [item.interview_type, item.competency, item.assessment_count, item.average_score])],
