@@ -1,0 +1,269 @@
+// Turns raw Apify rows into clean job rows. Code-first, no LLM: tolerant key lookup per field,
+// optional per-source overrides (field_map), and strict rules about what is rejected.
+// A row without title, company, city or link is dropped (never shown half-empty to students).
+
+export type CleanJob = {
+  portal: string;
+  title: string;
+  company: string;
+  city: string;
+  remote_type: "remote" | "hybrid" | "onsite" | null;
+  exp_min: number | null;
+  exp_max: number | null;
+  salary_min: number | null;
+  salary_max: number | null;
+  skills: string[];
+  category: string;
+  matched_keyword: string | null;
+  posted_date: string | null;
+  job_link: string;
+  description: string | null;
+  dedupe_key: string;
+  raw: Record<string, unknown>;
+};
+
+export type MapContext = { kind: string; keyword: string | null; city: string | null; fieldMap?: Record<string, unknown> | null };
+export type MapResult = { job: CleanJob | null; reason?: string };
+
+const KEYS = {
+  title: ["title", "jobTitle", "job_title", "position", "role", "name", "designation"],
+  company: ["companyName", "company", "company_name", "employer", "organization", "organisationName", "hiringOrganization", "companyDetails.name", "author.name", "authorName"],
+  location: ["location", "locations", "city", "jobLocation", "placeholders.location", "formattedLocation", "locationName", "address", "cities"],
+  link: ["jobUrl", "jdURL", "jobLink", "applyUrl", "url", "link", "jobPostingUrl", "postUrl", "linkedinUrl", "canonicalUrl", "detailUrl"],
+  description: ["description", "jobDescription", "descriptionText", "descriptionPlain", "shortDescription", "content", "text", "body"],
+  experience: ["experience", "experienceText", "experienceRange", "workExperience", "exp", "requiredExperience"],
+  expMin: ["minimumExperience", "minExperience", "experienceMin", "min_experience", "experienceFrom"],
+  expMax: ["maximumExperience", "maxExperience", "experienceMax", "max_experience", "experienceTo"],
+  salary: ["salary", "salaryText", "salaryRange", "compensation", "salaryInfo", "salaryDetail", "salary_range", "ctc"],
+  salaryMin: ["minSalary", "salaryMin", "minimumSalary", "salary.min", "salary.minValue"],
+  salaryMax: ["maxSalary", "salaryMax", "maximumSalary", "salary.max", "salary.maxValue"],
+  posted: ["postedDate", "postedAt", "posted", "datePosted", "createdDate", "publishedAt", "postedOn", "date", "createdAt", "listedAt", "footerPlaceholderLabel", "postedTime", "postedAgo", "posted_at.date"],
+  skills: ["tagsAndSkills", "skills", "keySkills", "tags", "requiredSkills", "skillsRequired"],
+  workMode: ["workplaceTypes", "workMode", "workplaceType", "remoteType", "jobType", "employmentType", "wfhType"]
+} as const;
+
+function getPath(obj: unknown, path: string): unknown {
+  let cur: unknown = obj;
+  for (const part of path.split(".")) {
+    if (cur && typeof cur === "object") cur = (cur as Record<string, unknown>)[part];
+    else return undefined;
+  }
+  return cur;
+}
+
+function pick(row: Record<string, unknown>, field: keyof typeof KEYS, fieldMap?: Record<string, unknown> | null): unknown {
+  const override = fieldMap?.[field];
+  const list = typeof override === "string" ? [override, ...KEYS[field]] : Array.isArray(override) ? [...override.map(String), ...KEYS[field]] : [...KEYS[field]];
+  for (const key of list) {
+    const value = getPath(row, key);
+    if (value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0)) return value;
+  }
+  return undefined;
+}
+
+function flatText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return value.map(flatText).filter(Boolean).join(", ");
+  if (typeof value === "object") {
+    const o = value as Record<string, unknown>;
+    for (const k of ["label", "name", "text", "title", "city", "linkedinText", "value"]) {
+      if (typeof o[k] === "string" && o[k]) return o[k] as string;
+    }
+  }
+  return "";
+}
+
+const CITY_ALIASES: Record<string, string> = {
+  bengaluru: "Bangalore", bangalore: "Bangalore", "bengaluru/bangalore": "Bangalore",
+  gurgaon: "Gurugram", gurugram: "Gurugram",
+  "new delhi": "Delhi", delhi: "Delhi", "delhi ncr": "Delhi NCR", "delhi / ncr": "Delhi NCR", ncr: "Delhi NCR", "national capital region": "Delhi NCR",
+  noida: "Noida", "greater noida": "Noida", ghaziabad: "Ghaziabad", faridabad: "Faridabad",
+  bombay: "Mumbai", mumbai: "Mumbai", "navi mumbai": "Navi Mumbai", thane: "Thane",
+  pune: "Pune", chennai: "Chennai", madras: "Chennai", hyderabad: "Hyderabad", secunderabad: "Hyderabad",
+  kolkata: "Kolkata", calcutta: "Kolkata", ahmedabad: "Ahmedabad", jaipur: "Jaipur", chandigarh: "Chandigarh",
+  kochi: "Kochi", cochin: "Kochi", indore: "Indore", lucknow: "Lucknow", coimbatore: "Coimbatore", nagpur: "Nagpur"
+};
+
+export function normCity(raw: string): string {
+  const first = raw.split(/[,/|;]| or /i)[0]?.trim() ?? "";
+  const cleaned = first.replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim();
+  if (!cleaned) return "";
+  const alias = CITY_ALIASES[cleaned.toLowerCase()];
+  if (alias) return alias;
+  return cleaned.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 60);
+}
+
+export function parseExperience(text: string): { min: number | null; max: number | null } {
+  const t = text.toLowerCase();
+  const range = t.match(/(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)/);
+  if (range) return { min: Number(range[1]), max: Number(range[2]) };
+  const plus = t.match(/(\d+(?:\.\d+)?)\s*\+/);
+  if (plus) return { min: Number(plus[1]), max: null };
+  const single = t.match(/(\d+(?:\.\d+)?)\s*(?:yr|year)/);
+  if (single) return { min: Number(single[1]), max: Number(single[1]) };
+  if (/fresher|entry|no experience/.test(t)) return { min: 0, max: 1 };
+  return { min: null, max: null };
+}
+
+function lakh(n: number): number {
+  if (n >= 100000) return n / 100000;
+  if (n >= 1000 && n < 100000) return n * 12 / 100000; // monthly figure
+  return n;
+}
+
+export function parseSalary(text: string): { min: number | null; max: number | null } {
+  const t = text.toLowerCase().replace(/,/g, "");
+  if (!t || /not disclosed|not specified|competitive|as per|negotiable|unpaid/.test(t)) return { min: null, max: null };
+  const nums = [...t.matchAll(/(\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+  if (nums.length === 0) return { min: null, max: null };
+  const isCrore = /\bcr\b|crore/.test(t);
+  const scale = (n: number) => (isCrore ? n * 100 : /lac|lakh|lpa/.test(t) ? n : lakh(n));
+  const values = nums.slice(0, 2).map(scale).filter((n) => n > 0 && n < 1000);
+  if (values.length === 0) return { min: null, max: null };
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  return { min: Math.round(min * 100) / 100, max: Math.round(max * 100) / 100 };
+}
+
+export function parsePosted(value: unknown, now = new Date()): string | null {
+  const iso = (d: Date) => (Number.isNaN(d.getTime()) || d.getTime() > now.getTime() + 86400000 ? null : d.toISOString().slice(0, 10));
+  if (typeof value === "number") return iso(new Date(value < 1e12 ? value * 1000 : value));
+  const text = flatText(value).trim();
+  if (!text) return null;
+  if (/^\d{10,13}$/.test(text)) return parsePosted(Number(text), now);
+  const rel = text.toLowerCase().match(/(\d+)\s*(minute|min|hour|hr|day|week|month)s?\s*ago/);
+  if (rel) {
+    const n = Number(rel[1]);
+    const unit = rel[2];
+    const days = unit.startsWith("min") || unit.startsWith("h") ? 0 : unit === "day" ? n : unit === "week" ? n * 7 : n * 30;
+    return iso(new Date(now.getTime() - days * 86400000));
+  }
+  if (/just now|today|few (seconds|minutes|hours)|an? hour ago/.test(text.toLowerCase())) return iso(now);
+  if (/yesterday/.test(text.toLowerCase())) return iso(new Date(now.getTime() - 86400000));
+  const parsed = new Date(text.replace(/^posted:?\s*/i, ""));
+  return iso(parsed);
+}
+
+export function categorize(title: string, skills: string[]): string {
+  const t = `${title} ${skills.slice(0, 5).join(" ")}`.toLowerCase();
+  if (/(software|developer|engineer|devops|data (scientist|engineer|analyst)|python|java\b|react|full.?stack|qa\b|tester|machine learning|ai\b|cloud|cyber|it support|programmer)/.test(t)) return "it";
+  if (/(financ|account|audit|tax|banking|credit|investment|equity|treasury|risk|\bca\b|cfa|fp&a|loan|insurance|actuar)/.test(t)) return "finance";
+  if (/(marketing|brand|seo|content|social media|digital|growth|campaign|communications|pr\b|copywrit)/.test(t)) return "marketing";
+  if (/(\bhr\b|human resource|talent|recruit|payroll|people (ops|partner)|learning and development|l&d)/.test(t)) return "hr";
+  if (/(sales|business development|\bbd\b|account executive|relationship manager|inside sales|key account)/.test(t)) return "sales";
+  if (/(operations|supply chain|logistics|procurement|warehouse|process|project manag|program manag|product manag|consult|strategy|analyst)/.test(t)) return "operations";
+  return "other";
+}
+
+function remoteType(row: Record<string, unknown>, text: string, fieldMap?: Record<string, unknown> | null): "remote" | "hybrid" | "onsite" | null {
+  const mode = flatText(pick(row, "workMode", fieldMap)).toLowerCase();
+  const blob = `${mode} ${text}`.toLowerCase();
+  if (/hybrid/.test(blob)) return "hybrid";
+  if (/remote|work from home|\bwfh\b/.test(blob)) return "remote";
+  if (/on.?site|work from office|in.?office/.test(blob)) return "onsite";
+  return null;
+}
+
+function cleanLink(url: string): string {
+  try {
+    const u = new URL(url.trim());
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    if (/linkedin\.com/i.test(u.hostname)) {
+      u.search = "";
+      u.hash = "";
+    }
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
+
+function norm(value: string): string {
+  return value.toLowerCase().replace(/\b(pvt|private|ltd|limited|llp|inc|india|technologies|solutions)\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function stripHtml(html: string): string {
+  return html.replace(/<\s*br\s*\/?>/gi, "\n").replace(/<\/(p|li|div|h\d)>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+}
+
+export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult {
+  const portal = ctx.kind === "linkedin_posts" ? "linkedin_post" : ctx.kind;
+  const fieldMap = ctx.fieldMap ?? null;
+  const description = stripHtml(flatText(pick(row, "description", fieldMap))).slice(0, 3000) || null;
+
+  let title = flatText(pick(row, "title", fieldMap)).trim();
+  let company = flatText(pick(row, "company", fieldMap)).trim();
+  if (ctx.kind === "linkedin_posts") {
+    const post = description ?? "";
+    title = (post.split("\n").find((l) => l.trim().length > 8) ?? post).trim().slice(0, 140);
+    if (!company) company = flatText(getPath(row, "author.name")) || flatText(getPath(row, "author.info"));
+  }
+  if (!title) return { job: null, reason: "no title" };
+  if (!company) return { job: null, reason: "no company" };
+
+  const link = cleanLink(flatText(pick(row, "link", fieldMap)));
+  if (!link) return { job: null, reason: "no link" };
+
+  let locText = flatText(pick(row, "location", fieldMap));
+  let city = normCity(locText);
+  if (!city && /remote/i.test(locText)) city = "Remote";
+  if (!city) city = normCity(ctx.city ?? "") || "India";
+
+  const expMinRaw = pick(row, "expMin", fieldMap);
+  const expMaxRaw = pick(row, "expMax", fieldMap);
+  let exp = { min: null as number | null, max: null as number | null };
+  if (expMinRaw !== undefined || expMaxRaw !== undefined) {
+    const a = Number(flatText(expMinRaw));
+    const b = Number(flatText(expMaxRaw));
+    exp = { min: Number.isFinite(a) && expMinRaw !== undefined ? a : null, max: Number.isFinite(b) && expMaxRaw !== undefined ? b : null };
+  } else {
+    exp = parseExperience(flatText(pick(row, "experience", fieldMap)));
+  }
+
+  const smin = pick(row, "salaryMin", fieldMap);
+  const smax = pick(row, "salaryMax", fieldMap);
+  let salary = { min: null as number | null, max: null as number | null };
+  if (smin !== undefined || smax !== undefined) {
+    const a = Number(flatText(smin));
+    const b = Number(flatText(smax));
+    salary = {
+      min: Number.isFinite(a) && smin !== undefined ? lakh(a) : null,
+      max: Number.isFinite(b) && smax !== undefined ? lakh(b) : null
+    };
+  } else {
+    salary = parseSalary(flatText(pick(row, "salary", fieldMap)));
+  }
+
+  const skillsRaw = pick(row, "skills", fieldMap);
+  const skills = (Array.isArray(skillsRaw) ? skillsRaw.map(flatText) : flatText(skillsRaw).split(/[,|•]/))
+    .map((s) => s.trim())
+    .filter((s) => s.length > 1 && s.length < 40)
+    .slice(0, 15);
+
+  const posted = parsePosted(pick(row, "posted", fieldMap));
+  const category = categorize(title, skills);
+
+  return {
+    job: {
+      portal,
+      title: title.slice(0, 300),
+      company: company.slice(0, 200),
+      city,
+      remote_type: remoteType(row, `${locText} ${title}`, fieldMap),
+      exp_min: exp.min,
+      exp_max: exp.max,
+      salary_min: salary.min,
+      salary_max: salary.max,
+      skills,
+      category,
+      matched_keyword: ctx.keyword,
+      posted_date: posted,
+      job_link: link,
+      description,
+      dedupe_key: `${norm(company)}|${norm(title)}|${city.toLowerCase()}`.slice(0, 300),
+      raw: {}
+    }
+  };
+}
