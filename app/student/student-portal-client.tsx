@@ -64,7 +64,7 @@ export default function StudentPortal() {
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-5 py-8 md:px-10">
       <div className="mx-auto max-w-5xl">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-indigo-600"><ArrowLeft size={16} /> Placement dashboard</Link>
+        <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-indigo-600"><ArrowLeft size={16} /> All apps</Link>
         <header className="mt-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-600 text-white"><GraduationCap size={23} /></div><div><div className="text-lg font-extrabold tracking-tight text-slate-900">INTERVIEW<span className="text-indigo-600">IQ</span></div><div className="text-xs text-slate-400">Student interview practice</div></div></div>
           <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600">MBA Student workspace</div>
