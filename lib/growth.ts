@@ -193,6 +193,8 @@ export function buildGrowth(reports: ReportInput[]): Growth {
 
 export type CollegeReport = {
   studentName?: string;
+  targetRole?: string;
+  targetCompany?: string;
   created_at: string;
   track: Track;
   studentId: string;
@@ -402,4 +404,212 @@ export function buildFocusList(reports: CollegeReport[]): FocusRow[] {
     });
   }
   return rows.sort((a, b) => a.score - b.score || a.student.localeCompare(b.student));
+}
+
+
+// ---------- Two-sheet placement workbook: student details + summary ----------
+
+export type OverallStatus = "Strong" | "Watch" | "Needs support" | "";
+
+// Tracks use different rubrics, so scores are never averaged together:
+// any latest score below 60 = Needs support, all latest scores at 70+ = Strong, otherwise Watch.
+export function overallStatus(scores: Array<number | null | undefined>): OverallStatus {
+  const present = scores.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  if (!present.length) return "";
+  if (present.some((v) => v < WEAK_BELOW)) return "Needs support";
+  if (present.every((v) => v >= STRONG_FROM)) return "Strong";
+  return "Watch";
+}
+
+export function weakShareBand(pct: number): ScoreBand {
+  return pct >= 50 ? "bad" : pct >= 30 ? "warn" : "good";
+}
+
+export type StudentRow = {
+  batch: string;
+  student: string;
+  studentId: string;
+  domain: string;
+  industry: string;
+  domainScore: number | null;
+  hrScore: number | null;
+  status: OverallStatus;
+  domainRank: number | null;
+  domainRankOf: number;
+  industryRank: number | null;
+  industryRankOf: number;
+  interviews: number;
+  weakestDomain: string;
+  weakestHr: string;
+  targetRole: string;
+  targetCompany: string;
+  date: string;
+};
+
+// One row per student per (domain, industry) they practised, using the latest Domain report;
+// students with only an HR report get one row with the Domain columns empty.
+export function buildStudentRows(reports: CollegeReport[]): StudentRow[] {
+  const hrLatest = new Map<string, CollegeReport>();
+  const entry = new Map<string, CollegeReport>();
+  const entryCount = new Map<string, number>();
+  const domainLatest = new Map<string, CollegeReport>();
+  const industryLatest = new Map<string, CollegeReport>();
+  const newer = (a: CollegeReport | undefined, b: CollegeReport) => !a || a.created_at < b.created_at;
+
+  for (const r of reports) {
+    if (r.track === "HR") {
+      if (newer(hrLatest.get(r.studentId), r)) hrLatest.set(r.studentId, r);
+      continue;
+    }
+    const ek = `${r.studentId}|${r.domain}|${r.industry}`;
+    entryCount.set(ek, (entryCount.get(ek) ?? 0) + 1);
+    if (newer(entry.get(ek), r)) entry.set(ek, r);
+    const dk = `${r.studentId}|${r.domain}`;
+    if (newer(domainLatest.get(dk), r)) domainLatest.set(dk, r);
+    const ik = `${r.studentId}|${r.industry}`;
+    if (newer(industryLatest.get(ik), r)) industryLatest.set(ik, r);
+  }
+
+  const groupScores = (map: Map<string, CollegeReport>, groupOf: (r: CollegeReport) => string) => {
+    const out = new Map<string, Map<string, number>>();
+    for (const r of map.values()) {
+      const score = num(r.overall_score);
+      if (score === null) continue;
+      const g = groupOf(r);
+      const inner = out.get(g) ?? new Map<string, number>();
+      inner.set(r.studentId, Math.round(score));
+      out.set(g, inner);
+    }
+    return out;
+  };
+  const domainScores = groupScores(domainLatest, (r) => r.domain);
+  const industryScores = groupScores(industryLatest, (r) => r.industry);
+  const rankIn = (scores: Map<string, Map<string, number>>, group: string, studentId: string): { rank: number | null; of: number } => {
+    const inner = scores.get(group);
+    const own = inner?.get(studentId);
+    if (!inner || own === undefined) return { rank: null, of: inner?.size ?? 0 };
+    return { rank: 1 + [...inner.values()].filter((v) => v > own).length, of: inner.size };
+  };
+
+  const rows: StudentRow[] = [];
+  const studentsWithDomain = new Set<string>();
+  for (const r of entry.values()) {
+    studentsWithDomain.add(r.studentId);
+    const score = num(r.overall_score);
+    const hr = hrLatest.get(r.studentId);
+    const hrScore = hr ? num(hr.overall_score) : null;
+    const d = rankIn(domainScores, r.domain, r.studentId);
+    const i = rankIn(industryScores, r.industry, r.studentId);
+    const domainScore = score === null ? null : Math.round(score);
+    const hrRounded = hrScore === null ? null : Math.round(hrScore);
+    rows.push({
+      batch: r.batch,
+      student: r.studentName || "Student",
+      studentId: r.studentId,
+      domain: r.domain,
+      industry: r.industry,
+      domainScore,
+      hrScore: hrRounded,
+      status: overallStatus([domainScore, hrRounded]),
+      domainRank: d.rank,
+      domainRankOf: d.of,
+      industryRank: i.rank,
+      industryRankOf: i.of,
+      interviews: entryCount.get(`${r.studentId}|${r.domain}|${r.industry}`) ?? 1,
+      weakestDomain: weakestSkill(r.rubric_scores, "DOMAIN"),
+      weakestHr: hr ? weakestSkill(hr.rubric_scores, "HR") : "",
+      targetRole: r.targetRole ?? "",
+      targetCompany: r.targetCompany ?? "",
+      date: r.created_at.slice(0, 10),
+    });
+  }
+  for (const hr of hrLatest.values()) {
+    if (studentsWithDomain.has(hr.studentId)) continue;
+    const hrScore = num(hr.overall_score);
+    const hrRounded = hrScore === null ? null : Math.round(hrScore);
+    rows.push({
+      batch: hr.batch, student: hr.studentName || "Student", studentId: hr.studentId,
+      domain: "—", industry: "—", domainScore: null, hrScore: hrRounded, status: overallStatus([hrRounded]),
+      domainRank: null, domainRankOf: 0, industryRank: null, industryRankOf: 0, interviews: 0,
+      weakestDomain: "", weakestHr: weakestSkill(hr.rubric_scores, "HR"),
+      targetRole: hr.targetRole ?? "", targetCompany: hr.targetCompany ?? "", date: hr.created_at.slice(0, 10),
+    });
+  }
+  return rows.sort((a, b) =>
+    a.batch.localeCompare(b.batch) || a.domain.localeCompare(b.domain) || a.industry.localeCompare(b.industry)
+    || (b.domainScore ?? -1) - (a.domainScore ?? -1) || a.student.localeCompare(b.student));
+}
+
+export type GroupSummaryRow = {
+  name: string;
+  students: number;
+  avg: number | null;
+  weakPct: number;
+  strong: number;
+  watch: number;
+  needs: number;
+  weakest: string;
+  action: string;
+  smallSample: boolean;
+};
+
+// Aggregated (no student names) view of one track, grouped by batch, domain, industry or whole college.
+export function buildGroupSummary(reports: CollegeReport[], track: Track, by: GroupBy): GroupSummaryRow[] {
+  const keyOf = (r: CollegeReport) => (by === "domain" ? r.domain : by === "industry" ? r.industry : by === "batch" ? r.batch : "All students");
+  const latest = new Map<string, CollegeReport>();
+  for (const r of reports) {
+    if (r.track !== track) continue;
+    const k = `${r.studentId}|${keyOf(r)}`;
+    const prev = latest.get(k);
+    if (!prev || prev.created_at < r.created_at) latest.set(k, r);
+  }
+  const bands = new Map<string, { strong: number; watch: number; needs: number; total: number }>();
+  for (const r of latest.values()) {
+    const score = num(r.overall_score);
+    if (score === null) continue;
+    const g = keyOf(r);
+    const b = bands.get(g) ?? { strong: 0, watch: 0, needs: 0, total: 0 };
+    if (score >= STRONG_FROM) b.strong += 1; else if (score >= WEAK_BELOW) b.watch += 1; else b.needs += 1;
+    b.total += 1;
+    bands.set(g, b);
+  }
+  return aggregateByGroup(reports, track, by).map((g) => {
+    const b = bands.get(g.name) ?? { strong: 0, watch: 0, needs: 0, total: 0 };
+    const scored = g.skills.filter((s) => s.n > 0);
+    const worst = scored.length ? [...scored].sort((x, y) => x.avg - y.avg)[0] : null;
+    return {
+      name: g.name,
+      students: g.students,
+      avg: g.avgOverall,
+      weakPct: b.total ? Math.round((b.needs / b.total) * 100) : 0,
+      strong: b.strong,
+      watch: b.watch,
+      needs: b.needs,
+      weakest: worst ? `${worst.label} (${worst.avg})` : "",
+      action: g.actions[0]?.action ?? "No skill is a major gap right now. Keep practising.",
+      smallSample: g.smallSample,
+    };
+  });
+}
+
+// Student-level status counts (latest HR + latest Domain score per student), no names.
+export function statusCounts(reports: CollegeReport[]): { students: number; strong: number; watch: number; needs: number } {
+  const latest = new Map<string, CollegeReport>();
+  for (const r of reports) {
+    const k = `${r.studentId}|${r.track}`;
+    const prev = latest.get(k);
+    if (!prev || prev.created_at < r.created_at) latest.set(k, r);
+  }
+  const perStudent = new Map<string, number[]>();
+  for (const r of latest.values()) {
+    const score = num(r.overall_score);
+    if (score === null) continue;
+    perStudent.set(r.studentId, [...(perStudent.get(r.studentId) ?? []), Math.round(score)]);
+  }
+  let strong = 0, watch = 0, needs = 0;
+  for (const scores of perStudent.values()) {
+    const status = overallStatus(scores);
+    if (status === "Strong") strong += 1; else if (status === "Needs support") needs += 1; else watch += 1;
+  }
+  return { students: perStudent.size, strong, watch, needs };
 }
