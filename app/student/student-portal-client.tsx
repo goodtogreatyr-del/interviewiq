@@ -19,6 +19,7 @@ export default function StudentPortal() {
   const [targetRole, setTargetRole] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
 
   const trimmedRole = targetRole.trim();
   const trimmedCompany = targetCompany.trim();
@@ -32,6 +33,32 @@ export default function StudentPortal() {
     trimmedRole.length < 2 ? "Enter the role you are preparing for to start." :
     practiceMode === "company_role" && trimmedCompany.length < 2 ? "Enter the company you are preparing for to start." :
     practiceMode === "job_description" && trimmedJd.length < 150 ? "Paste the job description (at least 150 characters) to start." : "";
+
+  const domainBad = !specialization;
+  const domainOtherBad = specialization === "Other" && specializationOther.trim().length < 2;
+  const industryBad = !industry;
+  const industryOtherBad = industry === "Other" && industryOther.trim().length < 2;
+  const roleBad = practiceMode !== "standard" && trimmedRole.length < 2;
+  const companyBad = practiceMode === "company_role" && trimmedCompany.length < 2;
+  const jdBad = practiceMode === "job_description" && trimmedJd.length < 150;
+  const consentBad = !consentAccepted;
+  const border = (bad: boolean) => (showErrors && bad ? "border-rose-400 ring-2 ring-rose-100" : "border-slate-200");
+  const fieldError = (bad: boolean, message: string) => (showErrors && bad ? <p role="alert" className="mt-1.5 text-xs font-semibold text-rose-600">{message}</p> : null);
+
+  function handleBlockedStart() {
+    setShowErrors(true);
+    const missing: Array<[boolean, string]> = [[consentBad, "interview-consent"]];
+    if (track === "domain") {
+      missing.push([domainBad, "specialization"], [domainOtherBad, "specialization-other"], [industryBad, "industry"], [industryOtherBad, "industry-other"], [roleBad, "target-role"], [companyBad, "target-company"], [jdBad, "job-description"]);
+    }
+    const first = missing.find(([bad]) => bad);
+    if (!first) return;
+    window.setTimeout(() => {
+      const element = document.getElementById(first[1]);
+      element?.scrollIntoView({ behavior: "smooth", block: "center" });
+      element?.focus({ preventScroll: true });
+    }, 60);
+  }
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-5 py-8 md:px-10">
@@ -54,23 +81,26 @@ export default function StudentPortal() {
           </div>
         </section>
 
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
+        <section className={`mt-6 rounded-2xl border bg-white p-6 ${showErrors && consentBad ? "border-rose-400 ring-2 ring-rose-100" : "border-slate-200"}`}>
           <div className="flex items-start gap-3">
             <input id="interview-consent" type="checkbox" checked={consentAccepted} onChange={(event) => setConsentAccepted(event.target.checked)} className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
             <div>
               <label htmlFor="interview-consent" className="text-sm font-semibold text-slate-900">Consent to interview audio processing and report storage</label>
               <p className="mt-2 text-sm leading-6 text-slate-600">The voice service processes your live audio to conduct the interview. INTERVIEWIQ stores the text transcript and practice assessment in your college workspace. Authorized college placement personnel may access records according to their assigned permissions and your institution’s policies. You can stop the interview at any time. These assessments support practice and are not hiring decisions.</p>
               <p className="mt-2 text-xs leading-5 text-slate-400">Please review your institution’s privacy notice and retention rules before continuing. Your consent is recorded with each interview session.</p>
+              {fieldError(consentBad, "Please tick this consent box to start your interview.")}
             </div>
           </div>
         </section>
 
         {track === "domain" && <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
           <div className="grid gap-4 md:grid-cols-2">
-            <div><label htmlFor="specialization" className="text-sm font-semibold text-slate-800">Domain <span className="text-rose-600">*</span></label><select id="specialization" required value={specialization} onChange={(event) => setSpecialization(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"><option value="" disabled>Select domain…</option><option>Finance</option><option>Marketing</option><option>Sales &amp; Distribution</option><option>Human Resources</option><option>Operations</option><option>Business Analytics</option><option>Strategy &amp; Consulting</option><option>Other</option></select>
-              {specialization === "Other" && <div className="mt-3"><label htmlFor="specialization-other" className="text-xs font-semibold text-slate-700">Mention your domain <span className="text-rose-600">*</span></label><input id="specialization-other" required minLength={2} maxLength={60} value={specializationOther} onChange={(event) => setSpecializationOther(event.target.value)} placeholder="e.g. Supply Chain Analytics" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500" /></div>}</div>
-            <div><label htmlFor="industry" className="text-sm font-semibold text-slate-800">Industry track <span className="text-rose-600">*</span></label><select id="industry" required value={industry} onChange={(event) => setIndustry(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"><option value="" disabled>Select industry…</option><option>Banking</option><option>FMCG</option><option>Information Technology</option><option>E-commerce</option><option>Manufacturing</option><option>Consulting</option><option>Other</option></select>
-              {industry === "Other" && <div className="mt-3"><label htmlFor="industry-other" className="text-xs font-semibold text-slate-700">Mention your industry <span className="text-rose-600">*</span></label><input id="industry-other" required minLength={2} maxLength={60} value={industryOther} onChange={(event) => setIndustryOther(event.target.value)} placeholder="e.g. Renewable Energy" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500" /></div>}</div>
+            <div><label htmlFor="specialization" className="text-sm font-semibold text-slate-800">Domain <span className="text-rose-600">*</span></label><select id="specialization" required value={specialization} onChange={(event) => setSpecialization(event.target.value)} className={`mt-3 w-full rounded-xl border ${border(domainBad)} bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500`}><option value="" disabled>Select domain…</option><option>Finance</option><option>Marketing</option><option>Sales &amp; Distribution</option><option>Human Resources</option><option>Operations</option><option>Business Analytics</option><option>Strategy &amp; Consulting</option><option>Other</option></select>
+              {fieldError(domainBad, "Please choose your domain.")}
+              {specialization === "Other" && <div className="mt-3"><label htmlFor="specialization-other" className="text-xs font-semibold text-slate-700">Mention your domain <span className="text-rose-600">*</span></label><input id="specialization-other" required minLength={2} maxLength={60} value={specializationOther} onChange={(event) => setSpecializationOther(event.target.value)} placeholder="e.g. Supply Chain Analytics" className={`mt-2 w-full rounded-xl border ${border(domainOtherBad)} bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500`} /></div>}</div>
+            <div><label htmlFor="industry" className="text-sm font-semibold text-slate-800">Industry track <span className="text-rose-600">*</span></label><select id="industry" required value={industry} onChange={(event) => setIndustry(event.target.value)} className={`mt-3 w-full rounded-xl border ${border(industryBad)} bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500`}><option value="" disabled>Select industry…</option><option>Banking</option><option>FMCG</option><option>Information Technology</option><option>E-commerce</option><option>Manufacturing</option><option>Consulting</option><option>Other</option></select>
+              {fieldError(industryBad, "Please choose your industry track.")}
+              {industry === "Other" && <div className="mt-3"><label htmlFor="industry-other" className="text-xs font-semibold text-slate-700">Mention your industry <span className="text-rose-600">*</span></label><input id="industry-other" required minLength={2} maxLength={60} value={industryOther} onChange={(event) => setIndustryOther(event.target.value)} placeholder="e.g. Renewable Energy" className={`mt-2 w-full rounded-xl border ${border(industryOtherBad)} bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500`} /></div>}</div>
           </div>
           <div className="mt-5">
             <label htmlFor="practice-mode" className="text-sm font-semibold text-slate-800">Practice style</label>
@@ -83,24 +113,25 @@ export default function StudentPortal() {
           {practiceMode !== "standard" && <div className="mt-4 grid gap-4 md:grid-cols-2">
             <div>
               <label htmlFor="target-role" className="text-sm font-semibold text-slate-800">Role you are preparing for <span className="text-rose-600">*</span></label>
-              <input id="target-role" required maxLength={100} value={targetRole} onChange={(event) => setTargetRole(event.target.value)} placeholder="e.g. Management Trainee - Sales" className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500" />
+              <input id="target-role" required maxLength={100} value={targetRole} onChange={(event) => setTargetRole(event.target.value)} placeholder="e.g. Management Trainee - Sales" className={`mt-3 w-full rounded-xl border ${border(roleBad)} bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500`} />
+              {fieldError(roleBad, "Please enter the role you are preparing for.")}
               <p className="mt-1 text-xs text-slate-400">Required. The interview is built around this role.</p>
             </div>
             <div>
               <label htmlFor="target-company" className="text-sm font-semibold text-slate-800">Company{practiceMode === "company_role" ? <span className="text-rose-600"> *</span> : " (optional)"}</label>
-              <input id="target-company" maxLength={100} value={targetCompany} onChange={(event) => setTargetCompany(event.target.value)} placeholder="e.g. Hindustan Unilever" className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500" />
+              <input id="target-company" maxLength={100} value={targetCompany} onChange={(event) => setTargetCompany(event.target.value)} placeholder="e.g. Hindustan Unilever" className={`mt-3 w-full rounded-xl border ${border(companyBad)} bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500`} />
             </div>
           </div>}
           {practiceMode === "job_description" && <div className="mt-4">
             <label htmlFor="job-description" className="text-sm font-semibold text-slate-800">Job description <span className="text-rose-600">*</span></label>
-            <textarea id="job-description" rows={8} maxLength={6000} value={jobDescription} onChange={(event) => setJobDescription(event.target.value)} placeholder="Paste the full job description here (responsibilities, skills, requirements)." className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500" />
+            <textarea id="job-description" rows={8} maxLength={6000} value={jobDescription} onChange={(event) => setJobDescription(event.target.value)} placeholder="Paste the full job description here (responsibilities, skills, requirements)." className={`mt-3 w-full rounded-xl border ${border(jdBad)} bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500`} />
             <p className="mt-1 text-xs text-slate-400">{jobDescription.trim().length} / 6000 characters · at least 150 needed. Do not paste confidential or personal information.</p>
           </div>}
-          {targetedProblem && <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{targetedProblem}</p>}
+          {showErrors && targetedProblem && <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{targetedProblem}</p>}
           <p className="mt-3 text-xs leading-5 text-slate-400">Your chosen domain, industry{practiceMode === "standard" ? "" : ", role and company"} are saved with this practice session so the assessment uses the correct context.</p>
         </section>}
 
-        {track === "hr" ? <><HrVoiceInterview consentAccepted={consentAccepted} /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} specializationOther={specializationOther.trim()} industryOther={industryOther.trim()} practiceMode={practiceMode} targetRole={trimmedRole} targetCompany={trimmedCompany} jobDescription={trimmedJd} targetedReady={!targetedProblem} consentAccepted={consentAccepted} /><DomainReportHistory /></>}
+        {track === "hr" ? <><HrVoiceInterview consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} specializationOther={specializationOther.trim()} industryOther={industryOther.trim()} practiceMode={practiceMode} targetRole={trimmedRole} targetCompany={trimmedCompany} jobDescription={trimmedJd} targetedReady={!targetedProblem} consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /><DomainReportHistory /></>}
 
         <footer className="mt-8 text-center text-xs text-slate-400">INTERVIEWIQ · Student practice workspace</footer>
       </div>
