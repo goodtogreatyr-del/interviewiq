@@ -51,6 +51,7 @@ export async function GET() {
       .eq("student_id", profile.id)
       .eq("interview_type", "DOMAIN")
       .eq("status", "completed")
+      .is("dismissed_at", null)
       .order("completed_at", { ascending: false })
       .limit(50),
   ]);
