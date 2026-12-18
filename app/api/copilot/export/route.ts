@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCompetencyGaps, getCopilotContext, getMyInterviewSnapshot, getPlacementSnapshot, rankStudents } from "@/lib/copilot/server";
 import { buildXlsx, type WorkbookSheet } from "@/lib/copilot/xlsx";
+import { aggregateByGroup, contextLabel, type CollegeReport, type Track } from "@/lib/growth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -196,6 +197,47 @@ export async function POST(request: Request) {
       sheets.push({
         name: "Targeted Practice",
         rows: [["Student", "Interview type", "Target role", "Target company", "Status", "Date"], ...(targetedRows.length ? targetedRows : [["No role or company specific practice recorded yet", "", "", "", "", ""]])],
+      });
+      const { data: improvementData } = await auth.context.supabase
+        .from("assessment_reports")
+        .select("created_at, overall_score, rubric_scores, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id))")
+        .eq("college_id", auth.context.collegeId)
+        .order("created_at", { ascending: false })
+        .limit(2000);
+      const { data: batchData } = await auth.context.supabase.from("college_batches").select("id, name").eq("college_id", auth.context.collegeId);
+      const batchNameById = new Map((batchData ?? []).map((b) => [b.id as string, b.name as string]));
+      type SessionRel = { interview_type: string; student_id: string; interview_context: Record<string, unknown> | null; student_profiles: { batch_id: string | null } | { batch_id: string | null }[] | null };
+      const collegeReports: CollegeReport[] = ((improvementData ?? []) as unknown as Array<{ created_at: string; overall_score: number | null; rubric_scores: Record<string, unknown> | null; interview_sessions: SessionRel | SessionRel[] | null }>).flatMap((row) => {
+        const session = Array.isArray(row.interview_sessions) ? row.interview_sessions[0] : row.interview_sessions;
+        if (!session || (session.interview_type !== "HR" && session.interview_type !== "DOMAIN")) return [];
+        const profile = Array.isArray(session.student_profiles) ? session.student_profiles[0] : session.student_profiles;
+        return [{
+          created_at: row.created_at,
+          track: session.interview_type as Track,
+          studentId: session.student_id,
+          batch: profile?.batch_id ? batchNameById.get(profile.batch_id) ?? "Assigned batch" : "No batch assigned",
+          domain: contextLabel(session.interview_context, "specialization"),
+          industry: contextLabel(session.interview_context, "industry"),
+          rubric_scores: row.rubric_scores,
+          overall_score: row.overall_score,
+        }];
+      });
+      const improvementRows: Array<Array<string | number>> = [];
+      const views: Array<[Track, "domain" | "industry" | "batch" | "all", string]> = [
+        ["DOMAIN", "domain", "Domain"], ["DOMAIN", "industry", "Industry"], ["DOMAIN", "batch", "Batch"], ["HR", "batch", "Batch"], ["HR", "all", "Whole college"],
+      ];
+      for (const [track, by, viewLabel] of views) {
+        for (const group of aggregateByGroup(collegeReports, track, by)) {
+          for (const skill of group.skills) {
+            if (skill.n === 0) continue;
+            const action = group.actions.find((item) => item.key === skill.key);
+            improvementRows.push([track === "HR" ? "HR" : "Domain", viewLabel, group.name, group.students, skill.label, skill.avg, skill.weakPct, action ? action.priority : "", action ? action.action : ""]);
+          }
+        }
+      }
+      sheets.push({
+        name: "Improvement Areas",
+        rows: [["Track", "Grouped by", "Group", "Students", "Skill", "Average score / 100", "% students below 60", "Priority", "Suggested faculty action"], ...(improvementRows.length ? improvementRows : [["No assessed interviews yet", "", "", "", "", "", "", "", ""]])],
       });
       sheets.splice(3, 0, {
         name: "Priority Gaps",
