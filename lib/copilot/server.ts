@@ -166,7 +166,7 @@ export async function getPlacementSnapshot(context: CopilotContext) {
   const hrCompleted = completedHr.count ?? 0;
   const domainCompleted = completedDomain.count ?? 0;
   return {
-    scope: context.role === "placement_staff" ? "students and records visible through assigned-batch permissions" : "authorized college scope",
+    scope: "authorized college scope",
     reporting_period: "All-time totals and track-specific report averages, plus a rolling 12-month trend.",
     session_breakdown: {
       total_sessions: totalSessions.count ?? 0,
@@ -189,7 +189,7 @@ export async function getPlacementSnapshot(context: CopilotContext) {
       },
     },
     analytics: row ?? null,
-    data_note: "Aggregates respect database row-level security. Counts and averages describe records visible to the current user; they may cover assigned batches only for placement staff. HR and Domain have different rubrics, so their averages must remain separate. A session without a saved report is not a scored interview.",
+    data_note: "Aggregates respect database row-level security. Counts and averages describe records visible to the current user; they cover the authorized college scope. HR and Domain have different rubrics, so their averages must remain separate. A session without a saved report is not a scored interview.",
   };
 }
 export async function getCompetencyGaps(context: CopilotContext) {
@@ -227,7 +227,7 @@ export async function rankStudents(
   const requestedTypes: Array<"HR" | "DOMAIN"> = args.interview_type ? [args.interview_type] : ["HR", "DOMAIN"];
   if (!visibleProfiles.length) {
     return {
-      scope: context.role === "placement_staff" ? "assigned batches only" : "college scope",
+      scope: "college scope",
       metric: args.metric,
       period_days: days,
       requested_interview_type: args.interview_type ?? "both tracks, reported separately",
@@ -300,7 +300,7 @@ export async function rankStudents(
   });
 
   return {
-    scope: context.role === "placement_staff" ? "students and reports visible through assigned-batch permissions" : "authorized college scope",
+    scope: "authorized college scope",
     metric: args.metric === "latest_report_score" ? "latest saved assessment report score within each interview type" : "average saved assessment report score within each interview type",
     period_days: days,
     specialization: args.specialization ?? null,
@@ -350,7 +350,7 @@ export async function getInterviewActivity(
   const batchNames = new Map((batches ?? []).map((batch) => [batch.id as string, batch.name as string]));
 
   return {
-    scope: context.role === "placement_staff" ? "students and sessions visible through assigned-batch permissions" : "authorized college scope",
+    scope: "authorized college scope",
     period_days: days,
     returned_sessions: rows.length,
     sessions: rows.map((row) => {
