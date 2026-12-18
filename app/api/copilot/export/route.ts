@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCompetencyGaps, getCopilotContext, getMyInterviewSnapshot, getPlacementSnapshot, rankStudents } from "@/lib/copilot/server";
 import { buildXlsx, type WorkbookSheet } from "@/lib/copilot/xlsx";
-import { aggregateByGroup, contextLabel, type CollegeReport, type Track } from "@/lib/growth";
+import { aggregateByGroup, bandLabel, buildFocusList, buildLeaderboard, contextLabel, scoreBand, type CollegeReport, type Track } from "@/lib/growth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -200,13 +200,13 @@ export async function POST(request: Request) {
       });
       const { data: improvementData } = await auth.context.supabase
         .from("assessment_reports")
-        .select("created_at, overall_score, rubric_scores, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id))")
+        .select("created_at, overall_score, rubric_scores, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id, full_name))")
         .eq("college_id", auth.context.collegeId)
         .order("created_at", { ascending: false })
         .limit(2000);
       const { data: batchData } = await auth.context.supabase.from("college_batches").select("id, name").eq("college_id", auth.context.collegeId);
       const batchNameById = new Map((batchData ?? []).map((b) => [b.id as string, b.name as string]));
-      type SessionRel = { interview_type: string; student_id: string; interview_context: Record<string, unknown> | null; student_profiles: { batch_id: string | null } | { batch_id: string | null }[] | null };
+      type SessionRel = { interview_type: string; student_id: string; interview_context: Record<string, unknown> | null; student_profiles: { batch_id: string | null; full_name: string | null } | { batch_id: string | null; full_name: string | null }[] | null };
       const collegeReports: CollegeReport[] = ((improvementData ?? []) as unknown as Array<{ created_at: string; overall_score: number | null; rubric_scores: Record<string, unknown> | null; interview_sessions: SessionRel | SessionRel[] | null }>).flatMap((row) => {
         const session = Array.isArray(row.interview_sessions) ? row.interview_sessions[0] : row.interview_sessions;
         if (!session || (session.interview_type !== "HR" && session.interview_type !== "DOMAIN")) return [];
@@ -215,6 +215,7 @@ export async function POST(request: Request) {
           created_at: row.created_at,
           track: session.interview_type as Track,
           studentId: session.student_id,
+          studentName: profile?.full_name ?? "Student",
           batch: profile?.batch_id ? batchNameById.get(profile.batch_id) ?? "Assigned batch" : "No batch assigned",
           domain: contextLabel(session.interview_context, "specialization"),
           industry: contextLabel(session.interview_context, "industry"),
@@ -235,6 +236,26 @@ export async function POST(request: Request) {
           }
         }
       }
+      const scoreCell = (value: number | null) => (value === null ? "" : { v: value, style: scoreBand(value) ?? undefined });
+      const leaderboardSheet = (name: string, by: "domain" | "industry") => {
+        const board = buildLeaderboard(collegeReports, by);
+        const header = [by === "domain" ? "Domain" : "Industry track", "Rank in group", "Student", "Batch", by === "domain" ? "Industry track" : "Domain", "Latest Domain score", "Status", "Top 5", "Latest HR score", "Domain interviews", "Weakest skill", "Date"];
+        const rows = board.map((row) => [
+          row.group, row.rank, row.student, row.batch, by === "domain" ? row.industry : row.domain,
+          scoreCell(row.score), { v: bandLabel(row.score), style: scoreBand(row.score) ?? undefined },
+          row.rank <= 5 ? "Yes" : "", scoreCell(row.hrScore), row.interviews, row.weakest, row.date,
+        ]);
+        sheets.push({ name, rows: [header, ...(rows.length ? rows : [["No assessed domain interviews yet", "", "", "", "", "", "", "", "", "", "", ""]])] });
+      };
+      leaderboardSheet("Domain Leaderboard", "domain");
+      leaderboardSheet("Industry Leaderboard", "industry");
+      const focus = buildFocusList(collegeReports);
+      sheets.push({
+        name: "Needs Support",
+        rows: [["Student", "Batch", "Track", "Domain", "Industry track", "Latest score", "Status", "Weakest skill", "Date"], ...(focus.length
+          ? focus.map((row) => [row.student, row.batch, row.track, row.domain, row.industry, scoreCell(row.score), { v: bandLabel(row.score), style: scoreBand(row.score) ?? undefined }, row.weakest, row.date])
+          : [["No student is currently below 60", "", "", "", "", "", "", "", ""]])],
+      });
       sheets.push({
         name: "Improvement Areas",
         rows: [["Track", "Grouped by", "Group", "Students", "Skill", "Average score / 100", "% students below 60", "Priority", "Suggested faculty action"], ...(improvementRows.length ? improvementRows : [["No assessed interviews yet", "", "", "", "", "", "", "", ""]])],
