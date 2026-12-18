@@ -10,8 +10,10 @@ import DomainReportHistory from "./domain-report-history";
 
 export default function StudentPortal() {
   const [track, setTrack] = useState<"hr" | "domain">("hr");
-  const [specialization, setSpecialization] = useState("Finance");
-  const [industry, setIndustry] = useState("Banking");
+  const [specialization, setSpecialization] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [specializationOther, setSpecializationOther] = useState("");
+  const [industryOther, setIndustryOther] = useState("");
   const [practiceMode, setPracticeMode] = useState<"standard" | "company_role" | "job_description">("standard");
   const [targetCompany, setTargetCompany] = useState("");
   const [targetRole, setTargetRole] = useState("");
@@ -22,6 +24,10 @@ export default function StudentPortal() {
   const trimmedCompany = targetCompany.trim();
   const trimmedJd = jobDescription.trim();
   const targetedProblem =
+    !specialization ? "Choose your domain to start." :
+    specialization === "Other" && specializationOther.trim().length < 2 ? "Mention your domain to start." :
+    !industry ? "Choose your industry track to start." :
+    industry === "Other" && industryOther.trim().length < 2 ? "Mention your industry to start." :
     practiceMode === "standard" ? "" :
     trimmedRole.length < 2 ? "Enter the role you are preparing for to start." :
     practiceMode === "company_role" && trimmedCompany.length < 2 ? "Enter the company you are preparing for to start." :
@@ -61,8 +67,10 @@ export default function StudentPortal() {
 
         {track === "domain" && <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
           <div className="grid gap-4 md:grid-cols-2">
-            <div><label htmlFor="specialization" className="text-sm font-semibold text-slate-800">MBA specialization</label><select id="specialization" value={specialization} onChange={(event) => setSpecialization(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"><option>Finance</option><option>Marketing</option><option>Sales &amp; Distribution</option><option>Human Resources</option><option>Operations</option><option>Business Analytics</option><option>Strategy & Consulting</option></select></div>
-            <div><label htmlFor="industry" className="text-sm font-semibold text-slate-800">Industry track</label><select id="industry" value={industry} onChange={(event) => setIndustry(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"><option>Banking</option><option>FMCG</option><option>Information Technology</option><option>E-commerce</option><option>Manufacturing</option><option>Consulting</option><option>Other</option></select></div>
+            <div><label htmlFor="specialization" className="text-sm font-semibold text-slate-800">Domain <span className="text-rose-600">*</span></label><select id="specialization" required value={specialization} onChange={(event) => setSpecialization(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"><option value="" disabled>Select domain…</option><option>Finance</option><option>Marketing</option><option>Sales &amp; Distribution</option><option>Human Resources</option><option>Operations</option><option>Business Analytics</option><option>Strategy &amp; Consulting</option><option>Other</option></select>
+              {specialization === "Other" && <div className="mt-3"><label htmlFor="specialization-other" className="text-xs font-semibold text-slate-700">Mention your domain <span className="text-rose-600">*</span></label><input id="specialization-other" required minLength={2} maxLength={60} value={specializationOther} onChange={(event) => setSpecializationOther(event.target.value)} placeholder="e.g. Supply Chain Analytics" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500" /></div>}</div>
+            <div><label htmlFor="industry" className="text-sm font-semibold text-slate-800">Industry track <span className="text-rose-600">*</span></label><select id="industry" required value={industry} onChange={(event) => setIndustry(event.target.value)} className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"><option value="" disabled>Select industry…</option><option>Banking</option><option>FMCG</option><option>Information Technology</option><option>E-commerce</option><option>Manufacturing</option><option>Consulting</option><option>Other</option></select>
+              {industry === "Other" && <div className="mt-3"><label htmlFor="industry-other" className="text-xs font-semibold text-slate-700">Mention your industry <span className="text-rose-600">*</span></label><input id="industry-other" required minLength={2} maxLength={60} value={industryOther} onChange={(event) => setIndustryOther(event.target.value)} placeholder="e.g. Renewable Energy" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500" /></div>}</div>
           </div>
           <div className="mt-5">
             <label htmlFor="practice-mode" className="text-sm font-semibold text-slate-800">Practice style</label>
@@ -89,10 +97,10 @@ export default function StudentPortal() {
             <p className="mt-1 text-xs text-slate-400">{jobDescription.trim().length} / 6000 characters · at least 150 needed. Do not paste confidential or personal information.</p>
           </div>}
           {targetedProblem && <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{targetedProblem}</p>}
-          <p className="mt-3 text-xs leading-5 text-slate-400">Your chosen specialization, industry{practiceMode === "standard" ? "" : ", role and company"} are saved with this practice session so the assessment uses the correct context.</p>
+          <p className="mt-3 text-xs leading-5 text-slate-400">Your chosen domain, industry{practiceMode === "standard" ? "" : ", role and company"} are saved with this practice session so the assessment uses the correct context.</p>
         </section>}
 
-        {track === "hr" ? <><HrVoiceInterview consentAccepted={consentAccepted} /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} practiceMode={practiceMode} targetRole={trimmedRole} targetCompany={trimmedCompany} jobDescription={trimmedJd} targetedReady={!targetedProblem} consentAccepted={consentAccepted} /><DomainReportHistory /></>}
+        {track === "hr" ? <><HrVoiceInterview consentAccepted={consentAccepted} /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} specializationOther={specializationOther.trim()} industryOther={industryOther.trim()} practiceMode={practiceMode} targetRole={trimmedRole} targetCompany={trimmedCompany} jobDescription={trimmedJd} targetedReady={!targetedProblem} consentAccepted={consentAccepted} /><DomainReportHistory /></>}
 
         <footer className="mt-8 text-center text-xs text-slate-400">INTERVIEWIQ · Student practice workspace</footer>
       </div>
