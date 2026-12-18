@@ -240,6 +240,7 @@ export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult
   const skills = (Array.isArray(skillsRaw) ? skillsRaw.map(flatText) : flatText(skillsRaw).split(/[,|•]/))
     .map((s) => s.trim())
     .filter((s) => s.length > 1 && s.length < 40)
+    .filter((s, i, all) => all.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i)
     .slice(0, 15);
 
   const posted = parsePosted(pick(row, "posted", fieldMap));
