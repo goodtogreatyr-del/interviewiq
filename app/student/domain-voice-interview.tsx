@@ -30,10 +30,20 @@ const rubricLabels: Record<string, string> = {
 export default function DomainVoiceInterview({
   specialization,
   industry,
+  practiceMode = "standard",
+  targetRole = "",
+  targetCompany = "",
+  jobDescription = "",
+  targetedReady = true,
   consentAccepted,
 }: {
   specialization: string;
   industry: string;
+  practiceMode?: "standard" | "company_role" | "job_description";
+  targetRole?: string;
+  targetCompany?: string;
+  jobDescription?: string;
+  targetedReady?: boolean;
   consentAccepted: boolean;
 }) {
   const [status, setStatus] = useState<"idle" | "connecting" | "live" | "ending" | "ended">("idle");
@@ -43,8 +53,9 @@ export default function DomainVoiceInterview({
   const [interviewId, setInterviewId] = useState<string | null>(null);
   const [assessing, setAssessing] = useState(false);
   const [assessment, setAssessment] = useState<Assessment | null>(null);
-  const [activeContext, setActiveContext] = useState({ specialization, industry });
-  const displayContext = status === "idle" ? { specialization, industry } : activeContext;
+  const targetLabel = practiceMode === "standard" || !targetRole ? "" : `${targetRole}${targetCompany ? ` at ${targetCompany}` : ""}`;
+  const [activeContext, setActiveContext] = useState({ specialization, industry, targetLabel });
+  const displayContext = status === "idle" ? { specialization, industry, targetLabel } : activeContext;
 
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -82,8 +93,12 @@ export default function DomainVoiceInterview({
   }
 
   async function startInterview() {
+    if (!targetedReady) {
+      setError("Complete the role details above before starting a targeted interview.");
+      return;
+    }
     const selectedContext = { specialization, industry };
-    setActiveContext(selectedContext);
+    setActiveContext({ ...selectedContext, targetLabel });
     setError("");
     setAssessment(null);
     setTranscript([]);
@@ -96,7 +111,7 @@ export default function DomainVoiceInterview({
         fetch("/api/interviews/domain/token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...selectedContext, consentAccepted }),
+          body: JSON.stringify({ ...selectedContext, practiceMode, targetRole, targetCompany, jobDescription, consentAccepted }),
         }),
         navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -222,7 +237,7 @@ export default function DomainVoiceInterview({
     setAssessment(null);
     setError("");
     setMuted(false);
-    setActiveContext({ specialization, industry });
+    setActiveContext({ specialization, industry, targetLabel });
     setStatus("idle");
   }
 
@@ -258,14 +273,14 @@ export default function DomainVoiceInterview({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold text-slate-900">Live domain practice interview</h3>
-          <p className="mt-1 text-sm text-slate-500">Adaptive questions for {displayContext.specialization} in the {displayContext.industry} industry track.</p>
+          <p className="mt-1 text-sm text-slate-500">Adaptive questions for {displayContext.specialization} in the {displayContext.industry} industry track{displayContext.targetLabel ? <>, tailored to <strong>{displayContext.targetLabel}</strong></> : ""}.</p>
         </div>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${status === "live" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
           {status === "live" ? "Live" : status === "connecting" ? "Connecting" : status === "ending" ? "Saving" : status === "ended" ? "Ended" : "Ready"}
         </span>
       </div>
 
-      {status === "idle" && <button onClick={startInterview} disabled={!consentAccepted} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Mic size={17} /> {consentAccepted ? "Allow microphone & start domain interview" : "Accept consent to start domain interview"}</button>}
+      {status === "idle" && <button onClick={startInterview} disabled={!consentAccepted || !targetedReady} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Mic size={17} /> {consentAccepted ? "Allow microphone & start domain interview" : "Accept consent to start domain interview"}</button>}
       {status === "connecting" && <p className="mt-5 text-sm text-slate-600">Connecting securely to your domain interviewer…</p>}
       {status === "live" && <div className="mt-5 flex flex-wrap items-center gap-3">
         <button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17} /> : <Mic size={17} />}{muted ? "Unmute microphone" : "Mute microphone"}</button>
@@ -285,7 +300,7 @@ export default function DomainVoiceInterview({
 
       {assessment && <div className="mt-6 space-y-5 border-t border-slate-200 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div><p className="text-sm font-semibold text-slate-500">Domain practice readiness indicator</p><p className="mt-1 text-xs text-slate-400">{displayContext.specialization} · {displayContext.industry} · Practice feedback only</p></div>
+          <div><p className="text-sm font-semibold text-slate-500">Domain practice readiness indicator</p><p className="mt-1 text-xs text-slate-400">{displayContext.specialization} · {displayContext.industry}{displayContext.targetLabel ? ` · ${displayContext.targetLabel}` : ""} · Practice feedback only</p></div>
           <div className="text-right"><span className="text-4xl font-bold text-indigo-700">{assessment.overall_score}</span><span className="text-sm text-slate-500"> / 100</span></div>
         </div>
         <p className="text-sm leading-6 text-slate-700">{assessment.feedback}</p>
