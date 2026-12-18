@@ -192,6 +192,7 @@ export function buildGrowth(reports: ReportInput[]): Growth {
 // ---------- College-level aggregation (admin / placement staff) ----------
 
 export type CollegeReport = {
+  studentName?: string;
   created_at: string;
   track: Track;
   studentId: string;
@@ -272,4 +273,133 @@ export function contextLabel(context: Record<string, unknown> | null, kind: "spe
   const other = typeof context?.[`${kind}_other`] === "string" ? (context[`${kind}_other`] as string).trim() : "";
   if (base === "Other") return other || "Other";
   return base || "Not specified";
+}
+
+// ---------- Leaderboards and focus list (Excel) ----------
+
+export type ScoreBand = "good" | "warn" | "bad";
+
+export function scoreBand(score: number | null | undefined): ScoreBand | null {
+  if (score === null || score === undefined || !Number.isFinite(score)) return null;
+  return score >= STRONG_FROM ? "good" : score >= WEAK_BELOW ? "warn" : "bad";
+}
+
+export function bandLabel(score: number | null | undefined): string {
+  const band = scoreBand(score);
+  return band === "good" ? "Strong" : band === "warn" ? "Watch" : band === "bad" ? "Needs support" : "";
+}
+
+export type LeaderRow = {
+  group: string;
+  rank: number;
+  student: string;
+  studentId: string;
+  batch: string;
+  domain: string;
+  industry: string;
+  score: number;
+  hrScore: number | null;
+  interviews: number;
+  date: string;
+  weakest: string;
+};
+
+function weakestSkill(scores: Record<string, unknown> | null, track: Track): string {
+  const labels = skillLabels(track);
+  let worstKey = "";
+  let worst = 101;
+  for (const key of Object.keys(labels)) {
+    const value = num(scores?.[key]);
+    if (value !== null && value < worst) { worst = value; worstKey = key; }
+  }
+  return worstKey ? `${labels[worstKey]} (${Math.round(worst)})` : "";
+}
+
+export function buildLeaderboard(reports: CollegeReport[], by: "domain" | "industry"): LeaderRow[] {
+  const hrLatest = new Map<string, CollegeReport>();
+  for (const r of reports) {
+    if (r.track !== "HR") continue;
+    const prev = hrLatest.get(r.studentId);
+    if (!prev || prev.created_at < r.created_at) hrLatest.set(r.studentId, r);
+  }
+
+  const latest = new Map<string, CollegeReport>();
+  const counts = new Map<string, number>();
+  for (const r of reports) {
+    if (r.track !== "DOMAIN") continue;
+    const key = `${r.studentId}|${by === "domain" ? r.domain : r.industry}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const prev = latest.get(key);
+    if (!prev || prev.created_at < r.created_at) latest.set(key, r);
+  }
+
+  const rows: Omit<LeaderRow, "rank">[] = [];
+  for (const [key, r] of latest) {
+    const score = num(r.overall_score);
+    if (score === null) continue;
+    const hr = hrLatest.get(r.studentId);
+    const hrScore = hr ? num(hr.overall_score) : null;
+    rows.push({
+      group: by === "domain" ? r.domain : r.industry,
+      student: r.studentName || "Student",
+      studentId: r.studentId,
+      batch: r.batch,
+      domain: r.domain,
+      industry: r.industry,
+      score: Math.round(score),
+      hrScore: hrScore === null ? null : Math.round(hrScore),
+      interviews: counts.get(key) ?? 1,
+      date: r.created_at.slice(0, 10),
+      weakest: weakestSkill(r.rubric_scores, "DOMAIN"),
+    });
+  }
+
+  const byGroup = new Map<string, Omit<LeaderRow, "rank">[]>();
+  for (const row of rows) byGroup.set(row.group, [...(byGroup.get(row.group) ?? []), row]);
+
+  const out: LeaderRow[] = [];
+  for (const group of [...byGroup.keys()].sort((a, b) => a.localeCompare(b))) {
+    const members = byGroup.get(group)!.sort((a, b) => b.score - a.score || a.student.localeCompare(b.student));
+    for (const member of members) {
+      out.push({ ...member, rank: 1 + members.filter((m) => m.score > member.score).length });
+    }
+  }
+  return out;
+}
+
+export type FocusRow = {
+  student: string;
+  batch: string;
+  track: "HR" | "Domain";
+  domain: string;
+  industry: string;
+  score: number;
+  weakest: string;
+  date: string;
+};
+
+// Students whose latest assessment in a track is below the weak threshold, lowest first.
+export function buildFocusList(reports: CollegeReport[]): FocusRow[] {
+  const latest = new Map<string, CollegeReport>();
+  for (const r of reports) {
+    const key = `${r.studentId}|${r.track}`;
+    const prev = latest.get(key);
+    if (!prev || prev.created_at < r.created_at) latest.set(key, r);
+  }
+  const rows: FocusRow[] = [];
+  for (const r of latest.values()) {
+    const score = num(r.overall_score);
+    if (score === null || score >= WEAK_BELOW) continue;
+    rows.push({
+      student: r.studentName || "Student",
+      batch: r.batch,
+      track: r.track === "HR" ? "HR" : "Domain",
+      domain: r.track === "DOMAIN" ? r.domain : "—",
+      industry: r.track === "DOMAIN" ? r.industry : "—",
+      score: Math.round(score),
+      weakest: weakestSkill(r.rubric_scores, r.track),
+      date: r.created_at.slice(0, 10),
+    });
+  }
+  return rows.sort((a, b) => a.score - b.score || a.student.localeCompare(b.student));
 }
