@@ -38,6 +38,7 @@ export default function DomainVoiceInterview({
   jobDescription = "",
   targetedReady = true,
   consentAccepted,
+  onBlockedStart,
 }: {
   specialization: string;
   industry: string;
@@ -49,6 +50,7 @@ export default function DomainVoiceInterview({
   jobDescription?: string;
   targetedReady?: boolean;
   consentAccepted: boolean;
+  onBlockedStart?: () => void;
 }) {
   const [status, setStatus] = useState<"idle" | "connecting" | "live" | "ending" | "ended">("idle");
   const [error, setError] = useState("");
@@ -110,6 +112,7 @@ export default function DomainVoiceInterview({
     setTranscript([]);
     setMuted(false);
     transcriptSaveFailedRef.current = false;
+    announceCurrentSession(null);
     setStatus("connecting");
 
     try {
@@ -204,8 +207,13 @@ export default function DomainVoiceInterview({
     }
   }
 
+  function announceCurrentSession(id: string | null) {
+    window.dispatchEvent(new CustomEvent("interviewiq:domain-session-current", { detail: { interviewId: id } }));
+  }
+
   async function endInterview() {
     if (!interviewIdRef.current) return;
+    const endedId = interviewIdRef.current;
 
     setStatus("ending");
     channelRef.current?.close();
@@ -223,6 +231,7 @@ export default function DomainVoiceInterview({
       if (completeError) throw completeError;
       interviewIdRef.current = null;
       setStatus("ended");
+      announceCurrentSession(endedId);
       if (transcriptSaveFailedRef.current) {
         setError("The session was completed, but at least one transcript entry could not be saved. The assessment may be incomplete.");
       }
@@ -230,6 +239,7 @@ export default function DomainVoiceInterview({
       console.error("Domain interview completion failed:", caught);
       setError("The interview ended, but completion could not be confirmed. Please contact your placement team before generating a report.");
       setStatus("ended");
+      announceCurrentSession(endedId);
     }
   }
 
@@ -244,6 +254,7 @@ export default function DomainVoiceInterview({
     setError("");
     setMuted(false);
     setActiveContext({ specialization: domainLabel, industry: industryLabel, targetLabel });
+    announceCurrentSession(null);
     setStatus("idle");
   }
 
@@ -286,8 +297,8 @@ export default function DomainVoiceInterview({
         </span>
       </div>
 
-      {status === "idle" && <button onClick={startInterview} disabled={!consentAccepted || !targetedReady} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Mic size={17} /> {consentAccepted ? "Allow microphone & start domain interview" : "Accept consent to start domain interview"}</button>}
-      {status === "connecting" && <p className="mt-5 text-sm text-slate-600">Connecting securely to your domain interviewer…</p>}
+      {status === "idle" && <button onClick={() => { if (!consentAccepted || !targetedReady) { onBlockedStart?.(); return; } void startInterview(); }} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"><Mic size={17} /> Allow microphone & start domain interview</button>}
+      {status === "connecting" && <div role="status" aria-live="polite" className="mt-5 flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4"><span className="mt-1.5 h-3 w-3 shrink-0 animate-pulse rounded-full bg-indigo-500" /><div><p className="text-sm font-semibold text-indigo-900">Hang on, your interview is starting in a few seconds…</p><p className="mt-1 text-sm leading-5 text-indigo-800">Allow microphone access if your browser asks. When the interviewer greets you, answer naturally.</p></div></div>}
       {status === "live" && <div className="mt-5 flex flex-wrap items-center gap-3">
         <button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17} /> : <Mic size={17} />}{muted ? "Unmute microphone" : "Mute microphone"}</button>
         <button onClick={endInterview} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white"><PhoneOff size={17} /> End interview</button>
