@@ -188,6 +188,44 @@ function stripHtml(html: string): string {
   return html.replace(/<\s*br\s*\/?>/gi, "\n").replace(/<\/(p|li|div|h\d)>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
 }
 
+
+// ---- LinkedIn post helpers: a post is only a job if it really announces an opening for the searched role ----
+
+const HIRING_SIGNAL = /(hiring|vacanc|opening|apply|share your (cv|resume)|send your (cv|resume)|mail your (cv|resume)|email your (cv|resume)|drop your (cv|resume)|interested candidates|walk.?in|looking for (a|an|the)?\s*\w+)/i;
+const SEEKER_SIGNAL = /(open to work|looking for (new )?opportunit|seeking (a )?(new )?(role|opportunit|job)|i am looking for a job|i'm looking for a job)/i;
+
+function wordsOf(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z0-9+#]+/).filter((w) => w.length > 1);
+}
+
+export function postMentionsRole(text: string, keyword: string | null): boolean {
+  if (!keyword) return true;
+  const have = new Set(wordsOf(text));
+  const need = wordsOf(keyword);
+  return need.length > 0 && need.every((w) => have.has(w));
+}
+
+function cityFromText(text: string): string {
+  const lower = text.toLowerCase();
+  let best: { idx: number; city: string } | null = null;
+  for (const [alias, city] of Object.entries(CITY_ALIASES)) {
+    const m = new RegExp(`(^|[^a-z])${alias.replace(/[/ ]/g, "[/ ]")}([^a-z]|$)`).exec(lower);
+    if (m && (best === null || m.index < best.idx)) best = { idx: m.index, city };
+  }
+  if (best) return best.city;
+  return /\bremote\b|work from home|\bwfh\b/.test(lower) ? "Remote" : "";
+}
+
+function titleFromPost(text: string, keyword: string | null): string {
+  const clean = text.replace(/#/g, "").replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}]/gu, "").replace(/\s+/g, " ").trim();
+  if (keyword) {
+    const escaped = keyword.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+    const m = new RegExp(`(${escaped})(\\s*\\([^)]{1,40}\\))?`, "i").exec(clean);
+    if (m) return m[0].trim().slice(0, 140);
+  }
+  return (clean.split(/[.!?\n]/)[0] ?? clean).trim().slice(0, 120);
+}
+
 export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult {
   const portal = ctx.kind === "linkedin_posts" ? "linkedin_post" : ctx.kind;
   const fieldMap = ctx.fieldMap ?? null;
@@ -195,9 +233,14 @@ export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult
 
   let title = flatText(pick(row, "title", fieldMap)).trim();
   let company = flatText(pick(row, "company", fieldMap)).trim();
+  let postCity = "";
   if (ctx.kind === "linkedin_posts") {
     const post = description ?? "";
-    title = (post.split("\n").find((l) => l.trim().length > 8) ?? post).trim().slice(0, 140);
+    if (SEEKER_SIGNAL.test(post)) return { job: null, reason: "job seeker post" };
+    if (!HIRING_SIGNAL.test(post)) return { job: null, reason: "not a hiring post" };
+    if (!postMentionsRole(post, ctx.keyword)) return { job: null, reason: "other role" };
+    title = titleFromPost(post, ctx.keyword);
+    postCity = cityFromText(post);
     if (!company) company = flatText(getPath(row, "author.name")) || flatText(getPath(row, "author.info"));
   }
   if (!title) return { job: null, reason: "no title" };
@@ -209,7 +252,8 @@ export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult
   let locText = flatText(pick(row, "location", fieldMap));
   let city = normCity(locText);
   if (!city && /remote/i.test(locText)) city = "Remote";
-  if (!city) city = normCity(ctx.city ?? "") || "India";
+  if (ctx.kind === "linkedin_posts") city = postCity || "India"; // never assume the searched city for a post
+  else if (!city) city = normCity(ctx.city ?? "") || "India";
 
   const expMinRaw = pick(row, "expMin", fieldMap);
   const expMaxRaw = pick(row, "expMax", fieldMap);
@@ -219,7 +263,10 @@ export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult
     const b = Number(flatText(expMaxRaw));
     exp = { min: Number.isFinite(a) && expMinRaw !== undefined ? a : null, max: Number.isFinite(b) && expMaxRaw !== undefined ? b : null };
   } else {
-    exp = parseExperience(flatText(pick(row, "experience", fieldMap)));
+    const expText = ctx.kind === "linkedin_posts"
+      ? ((description ?? "").match(/\d+\s*(?:-|–|to)\s*\d+\s*(?:years|yrs|yr)|\d+\+?\s*(?:years|yrs)/i)?.[0] ?? "")
+      : flatText(pick(row, "experience", fieldMap));
+    exp = parseExperience(expText);
   }
 
   const smin = pick(row, "salaryMin", fieldMap);
