@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import HuntPosts, { type HuntPost, type HuntRun, type PlatformSettings } from "./hunt-posts";
+import HuntStartups, { type Startup } from "./hunt-startups";
 import { BadgeCheck, Download, ExternalLink, KeyRound, Linkedin, Loader2, Mail, Phone, Search, Sparkles } from "lucide-react";
 
 export type SavedContact = {
@@ -23,7 +25,7 @@ const csv = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-semibold transition ${on ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white text-slate-600 hover:border-indigo-300"}`;
 const input = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500";
 
-export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: { isLeader: boolean; hasKey: boolean; keyHint: string | null; initialSaved: SavedContact[] }) {
+export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, posts, startups, isOwner, platform, runs }: { isLeader: boolean; hasKey: boolean; keyHint: string | null; initialSaved: SavedContact[]; posts: HuntPost[]; startups: Startup[]; isOwner: boolean; platform: PlatformSettings | null; runs: HuntRun[] }) {
   const router = useRouter();
   const [tab, setTab] = useState<"find" | "saved" | "settings" | "posts" | "startups">(hasKey ? "find" : isLeader ? "settings" : "find");
   const [saved, setSaved] = useState(initialSaved);
@@ -36,6 +38,8 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
   const [locations, setLocations] = useState("India");
   const [hiring, setHiring] = useState("");
   const [keywords, setKeywords] = useState("");
+  const [domain, setDomain] = useState("");
+  const [autoRun, setAutoRun] = useState(0);
 
   const [people, setPeople] = useState<Person[]>([]);
   const [total, setTotal] = useState(0);
@@ -53,12 +57,20 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
     try {
       const res = await fetch("/api/hunt/search", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ titles: csv(titles), seniorities, sizes, locations: csv(locations), hiringFor: csv(hiring), keywords, page: p }),
+        body: JSON.stringify({ titles: csv(titles), seniorities, sizes, locations: csv(locations), hiringFor: csv(hiring), keywords, domains: domain ? [domain] : [], page: p }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error ?? "Search failed."); setPeople([]); return; }
       setPeople(data.people); setTotal(data.total); setPage(p); setPicked(new Set());
     } catch { setError("Network problem. Please try again."); } finally { setSearching(false); }
+  }
+
+  useEffect(() => { if (autoRun > 0) void search(1); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun]);
+  function findContactsAt(d: string) {
+    setTitles("Founder, Co-Founder, CEO, CHRO, HR Head, Talent Acquisition Head");
+    setSeniorities([]); setSizes([]); setHiring(""); setKeywords(""); setDomain(d);
+    setTab("find"); setPeople([]); setAutoRun((n) => n + 1);
   }
 
   const pickable = people.filter((p) => !p.revealed);
@@ -179,6 +191,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
                   <label className="block text-xs font-semibold text-slate-600">Keywords (optional)
                     <input className={`${input} mt-1`} value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="banking, FMCG" /></label>
                 </div>
+                {domain && <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">Only people at {domain} <button type="button" onClick={() => setDomain("")} aria-label="Clear company">✕</button></div>}
                 <div className="mt-4"><div className="text-xs font-semibold text-slate-600">Seniority</div>
                   <div className="mt-2 flex flex-wrap gap-2">{SENIORITY.map(([v, l]) => <button key={v} type="button" className={chip(seniorities.includes(v))} onClick={() => setSeniorities((c) => (c.includes(v) ? c.filter((x) => x !== v) : [...c, v]))}>{l}</button>)}</div></div>
                 <div className="mt-4"><div className="text-xs font-semibold text-slate-600">Company size (employees)</div>
@@ -264,8 +277,8 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
         </div>
       )}
 
-      {tab === "posts" && <Soon title="Hiring posts from LinkedIn" text="A background scraper will collect posts about fresher hiring, campus drives and placement tie-ups, and show them here. Needs the platform owner's scraper set-up." />}
-      {tab === "startups" && <Soon title="Newly funded startups" text="We will watch funding news, find each company's careers page and fresher roles, and list the founder and HR head to contact. Coming after the first demo." />}
+      {tab === "posts" && <HuntPosts posts={posts} isOwner={isOwner} settings={platform} runs={runs} />}
+      {tab === "startups" && <HuntStartups startups={startups} isOwner={isOwner} onFindContacts={findContactsAt} />}
 
       {tab === "settings" && isLeader && (
         <div className="mt-5 max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-soft">
@@ -309,6 +322,3 @@ function FragmentRow({ s, withAi, open, toggle }: { s: SavedContact; withAi: boo
   );
 }
 
-function Soon({ title, text }: { title: string; text: string }) {
-  return <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-white/70 p-8"><div className="text-lg font-bold text-slate-900">{title}</div><p className="mt-2 max-w-xl text-sm text-slate-500">{text}</p><span className="mt-4 inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">Coming soon</span></div>;
-}

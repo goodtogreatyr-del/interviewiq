@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import HuntClient, { type SavedContact } from "./hunt-client";
+import type { HuntPost, HuntRun, PlatformSettings } from "./hunt-posts";
+import type { Startup } from "./hunt-startups";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +18,10 @@ export default async function HuntPage() {
   const collegeId = team[0].college_id as string;
   const isLeader = team.some((m) => m.role === "college_admin" || m.role === "placement_head");
 
-  const [settings, contacts, college] = await Promise.all([
+  const { data: ownerRow } = await supabase.from("platform_admins").select("user_id").eq("user_id", user.id).maybeSingle();
+  const isOwner = Boolean(ownerRow);
+
+  const [settings, contacts, college, postsRes, startupsRes, platformRes, runsRes] = await Promise.all([
     supabase.from("hunt_settings").select("apollo_key_enc, key_hint").eq("college_id", collegeId).maybeSingle(),
     supabase
       .from("hunt_contacts")
@@ -25,6 +30,10 @@ export default async function HuntPage() {
       .order("created_at", { ascending: false })
       .limit(1000),
     supabase.from("colleges").select("name").eq("id", collegeId).maybeSingle(),
+    supabase.from("hunt_posts").select("id, post_url, author_name, author_headline, body, tags, posted_at, created_at").order("posted_at", { ascending: false, nullsFirst: false }).limit(300),
+    supabase.from("hunt_startups").select("id, name, domain, website, sector, hq, india_angle, funding_round, funding_amount, funding_date, source_url, blurb, careers_url, jobs, jobs_status, jobs_checked_at").order("funding_date", { ascending: false, nullsFirst: false }).limit(300),
+    isOwner ? supabase.from("hunt_platform").select("posts_actor_id, posts_input, posts_queries, posts_max").eq("id", 1).maybeSingle() : Promise.resolve({ data: null }),
+    isOwner ? supabase.from("hunt_runs").select("id, query, status, fetched, added, dropped, error, created_at").eq("kind", "posts").order("created_at", { ascending: false }).limit(8) : Promise.resolve({ data: [] }),
   ]);
 
   return (
@@ -39,6 +48,11 @@ export default async function HuntPage() {
           keyHint={(settings.data?.key_hint as string | null | undefined) ?? null}
           hasKey={Boolean(settings.data?.apollo_key_enc)}
           initialSaved={(contacts.data ?? []) as SavedContact[]}
+          posts={(postsRes.data ?? []) as HuntPost[]}
+          startups={(startupsRes.data ?? []) as Startup[]}
+          isOwner={isOwner}
+          platform={(platformRes.data ?? null) as PlatformSettings | null}
+          runs={(runsRes.data ?? []) as HuntRun[]}
         />
       </div>
     </main>
