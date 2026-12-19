@@ -10,7 +10,7 @@ import {
 } from "@/lib/growth";
 import { fingerprintOf, groupOfFor, latestPerStudent, loadCollegeReports } from "@/lib/improvement";
 import GeneratePlanButton from "./generate-plan-button";
-import ActionCard from "./action-card";
+import PlanBoard, { type PlanGroup } from "./action-card";
 
 export const dynamic = "force-dynamic";
 
@@ -110,6 +110,31 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
   const overall = aggregateByGroup(reports, track, "all")[0];
   const topGaps = overall ? [...overall.skills].filter((s) => s.n > 0 && s.weakPct >= 30).sort((a, b) => b.weakPct - a.weakPct).slice(0, 3) : [];
   const actionGroups = groups.filter((g) => g.actions.length > 0);
+
+  const planGroups: PlanGroup[] = actionGroups.map((group) => {
+    const stored = storedPlans.get(group.name);
+    const fresh = !!stored && stored.fingerprint === fingerprintOf(latestPerStudent(reports, track, groupOf, group.name));
+    return {
+      name: group.name,
+      students: group.students,
+      smallSample: group.smallSample,
+      summary: fresh ? stored?.plan.summary ?? "" : "",
+      items: group.actions.map((action) => {
+        const ai = fresh ? stored?.plan.actions?.find((a) => a.key === action.key) : undefined;
+        return {
+          key: action.key,
+          skill: action.label,
+          priority: action.priority,
+          weakPct: action.weakPct,
+          ai: !!ai,
+          diagnosis: ai ? ai.diagnosis : action.action,
+          session: ai?.session ?? "",
+          practice: ai?.practice ?? "",
+          faculty: ai?.faculty_profile ?? "",
+        };
+      }),
+    };
+  });
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] md:flex">
@@ -212,43 +237,12 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
 
             <section className="mt-6">
               <h2 className="flex items-center gap-2 font-bold text-slate-900"><ClipboardList size={18} className="text-indigo-600" /> Action plan for faculty</h2>
-              <p className="mt-1 text-sm text-slate-500">Top two weak skills for each {groupTitle.toLowerCase()}, with a suggested session. Open an action to read the full plan and email it to a faculty member.</p>
+              <p className="mt-1 text-sm text-slate-500">Top two weak skills for each {groupTitle.toLowerCase()}, with a suggested session. Tap any skill to open its full plan and email it to a faculty member.</p>
               {isLeader ? <GeneratePlanButton track={track} by={by} hasPlans={storedPlans.size > 0} /> : <p className="mt-2 text-xs text-slate-400">The admin or placement head can generate the AI plan.</p>}
               {actionGroups.length === 0 ? (
                 <p className="mt-3 rounded-xl bg-white p-4 text-sm text-slate-500">No group has a skill that is weak for 30% or more of its students.</p>
               ) : (
-                <div className="mt-4 grid gap-4 md:grid-cols-2">
-                  {actionGroups.map((group) => (
-                    <article key={group.name} className="rounded-2xl border border-slate-200 border-t-4 border-t-indigo-500 bg-white p-5 shadow-sm">
-                      <div className="flex items-start justify-between gap-3"><h3 className="text-base font-extrabold text-slate-900">{group.name}</h3><span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500">{group.students} {group.students === 1 ? "student" : "students"}{group.smallSample ? " · small sample" : ""}</span></div>
-                      {(() => { const st = storedPlans.get(group.name); return st && st.fingerprint === fingerprintOf(latestPerStudent(reports, track, groupOf, group.name)) && st.plan.summary ? <p className="mt-2.5 rounded-lg bg-indigo-50/60 px-3 py-2 text-xs leading-5 text-indigo-900/80">{st.plan.summary}</p> : null; })()}
-                      <ul className="mt-3 space-y-2.5">
-                        {group.actions.map((action) => {
-                          const stored = storedPlans.get(group.name);
-                          const fresh = stored && stored.fingerprint === fingerprintOf(latestPerStudent(reports, track, groupOf, group.name));
-                          const ai = fresh ? stored.plan.actions?.find((a) => a.key === action.key) : undefined;
-                          return (
-                            <ActionCard
-                              key={action.key}
-                              college={collegeName}
-                              group={group.name}
-                              groupKind={groupTitle.toLowerCase()}
-                              skill={action.label}
-                              priority={action.priority}
-                              weakPct={action.weakPct}
-                              students={group.students}
-                              ai={!!ai}
-                              diagnosis={ai ? ai.diagnosis : action.action}
-                              session={ai?.session ?? ""}
-                              practice={ai?.practice ?? ""}
-                              faculty={ai?.faculty_profile ?? ""}
-                            />
-                          );
-                        })}
-                      </ul>
-                    </article>
-                  ))}
-                </div>
+                <PlanBoard college={collegeName} groupKind={groupTitle.toLowerCase()} groups={planGroups} />
               )}
             </section>
           </>
