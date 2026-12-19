@@ -27,7 +27,7 @@ export async function apollo<T = unknown>(key: string, method: "GET" | "POST", p
 
 function friendly(status: number, raw?: string) {
   if (status === 401) return "Apollo rejected the key. Please paste the key again.";
-  if (status === 403) return `Apollo says this key or plan cannot do that${raw ? `: ${raw}` : ""}. A Master API key on a paid Apollo plan is needed.`;
+  if (status === 403) return `Apollo says this key or plan cannot do that${raw ? `: ${raw}` : ""}. Create the key with access to People Search and People Enrichment, or as a master key.`;
   if (status === 422) return `Apollo did not accept the filters${raw ? `: ${raw}` : ""}.`;
   if (status === 429) return "Apollo rate limit reached. Wait a minute and try again.";
   return raw ? `Apollo error: ${raw}` : `Apollo error (${status}).`;
