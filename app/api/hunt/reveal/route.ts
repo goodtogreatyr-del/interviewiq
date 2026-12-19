@@ -13,8 +13,9 @@ export async function POST(request: Request) {
   const key = await collegeApolloKey(ctx);
   if (key instanceof NextResponse) return key;
 
-  const b = (await request.json().catch(() => ({}))) as { people?: Snap[]; phone?: boolean };
+  const b = (await request.json().catch(() => ({}))) as { people?: Snap[]; phone?: boolean; email?: boolean };
   const wantPhone = b.phone === true;
+  const wantEmail = b.email !== false;
   const snaps = (Array.isArray(b.people) ? b.people : []).filter((p) => p && typeof p.id === "string" && /^[a-f0-9]{24}$/.test(p.id)).slice(0, 10);
   if (!snaps.length) return NextResponse.json({ error: "Pick up to 10 people to reveal." }, { status: 400 });
 
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
       city: m.city || null,
       country: m.country || null,
       linkedin_url: m.linkedin_url || null,
-      email: m.email && !/not_unlocked|email_not/i.test(m.email) ? m.email : null,
+      email: wantEmail && m.email && !/not_unlocked|email_not/i.test(m.email) ? m.email : null,
       email_status: m.email_status || null,
       phone,
       phone_status: phone ? "found" : requestId ? "pending" : "none",
