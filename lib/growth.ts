@@ -203,6 +203,10 @@ export type CollegeReport = {
   industry: string;
   rubric_scores: Record<string, unknown> | null;
   overall_score: number | null;
+  // Real, AI-written text from the student's assessment (used to build group action plans).
+  improvementAreas?: string[];
+  recommendations?: string[];
+  targetRoleText?: string;
 };
 
 export type GroupBy = "domain" | "industry" | "batch" | "all";
