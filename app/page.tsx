@@ -59,9 +59,8 @@ export default async function Home() {
           title: "Placement Hunt",
           text: "Search companies and HR executives to onboard for campus placements.",
           icon: <Building2 size={26} />,
-          href: null,
-          badge: "Coming soon",
-          cta: "Coming soon",
+          href: "/hunt",
+          cta: "Open Placement Hunt",
           tone: "bg-amber-600"
         } satisfies Card]
       : []),
