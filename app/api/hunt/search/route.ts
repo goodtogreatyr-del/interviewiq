@@ -15,6 +15,7 @@ export async function POST(request: Request) {
 
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const titles = list(b.titles);
+  const domains = list(b.domains, 5).map((d) => d.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, ""));
   if (!titles.length) return NextResponse.json({ error: "Enter at least one job title, for example CHRO." }, { status: 400 });
   const page = Math.min(Math.max(Number(b.page) || 1, 1), 50);
   const perPage = Math.min(Math.max(Number(b.perPage) || 25, 5), 50);
@@ -25,9 +26,10 @@ export async function POST(request: Request) {
   const sizes = list(b.sizes).filter((s) => SIZE_OPTIONS.includes(s));
   if (sizes.length) body.organization_num_employees_ranges = sizes;
   const locations = list(b.locations);
-  body.person_locations = locations.length ? locations : ["India"];
+  if (!domains.length) body.person_locations = locations.length ? locations : ["India"];
   const hiring = list(b.hiringFor);
   if (hiring.length) body.q_organization_job_titles = hiring;
+  if (domains.length) body.q_organization_domains_list = domains;
   const keywords = typeof b.keywords === "string" ? b.keywords.trim().slice(0, 120) : "";
   if (keywords) body.q_keywords = keywords;
 
