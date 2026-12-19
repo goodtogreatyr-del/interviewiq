@@ -67,7 +67,7 @@ function Ring({ pct, size = 84, stroke = 9, color, label = true }: { pct: number
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center leading-none">
         <div>
-          <div className="font-extrabold text-slate-900" style={{ fontSize: size * 0.26 }}>{pct}%</div>
+          <div className="font-extrabold text-slate-900" style={{ fontSize: Math.round(size * (pct >= 100 ? 0.2 : 0.24)) }}>{pct}%</div>
           {label && <div className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-400">weak</div>}
         </div>
       </div>
