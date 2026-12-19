@@ -10,7 +10,6 @@ export type SavedContact = {
   ai_score: number | null; ai_note: string | null; ai_draft: string | null; created_at: string;
 };
 type Person = { id: string; name: string; title: string; company: string; hasEmail: boolean; hasPhone: boolean; revealed: boolean; phoneDone: boolean; email: string | null; phone: string | null };
-type Credits = { available: boolean; reason?: string; email?: { limit: number; used: number; left: number } | null; phone?: { limit: number; used: number; left: number } | null };
 
 const SIZES: Array<[string, string]> = [
   ["1,10", "1–10"], ["11,20", "11–20"], ["21,50", "21–50"], ["51,100", "51–100"], ["101,200", "101–200"], ["201,500", "201–500"],
@@ -29,7 +28,6 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
   const [tab, setTab] = useState<"find" | "saved" | "settings" | "posts" | "startups">(hasKey ? "find" : isLeader ? "settings" : "find");
   const [saved, setSaved] = useState(initialSaved);
   useEffect(() => setSaved(initialSaved), [initialSaved]);
-  const [credits, setCredits] = useState<Credits | null>(null);
 
   // filters
   const [titles, setTitles] = useState("CHRO, HR Head");
@@ -45,15 +43,10 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [wantEmail, setWantEmail] = useState(true);
   const [wantPhone, setWantPhone] = useState(false);
   const [revealing, setRevealing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-
-  const loadCredits = useCallback(async () => {
-    if (!hasKey) return;
-    try { setCredits((await (await fetch("/api/hunt/credits")).json()) as Credits); } catch { setCredits({ available: false, reason: "Could not load credits." }); }
-  }, [hasKey]);
-  useEffect(() => { void loadCredits(); }, [loadCredits]);
 
   async function search(p = 1) {
     setSearching(true); setError(null); setNote(null);
@@ -72,8 +65,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
   const chosen = people.filter((p) => picked.has(p.id));
   const phoneCount = chosen.filter((p) => p.hasPhone).length;
   const estimate = chosen.length * COST_EMAIL + (wantPhone ? phoneCount * COST_PHONE : 0);
-  const left = credits?.available ? credits.email?.left : undefined;
-  const overBudget = left !== undefined && left !== null && estimate > left;
+  const nothingTicked = !wantEmail && !wantPhone;
 
   // phone polling
   const polling = useRef<Set<string>>(new Set());
@@ -89,8 +81,8 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
       } catch { break; }
     }
     polling.current.delete(requestId);
-    router.refresh(); void loadCredits();
-  }, [router, loadCredits]);
+    router.refresh();
+  }, [router]);
   useEffect(() => {
     const ids = new Set(saved.filter((s) => s.phone_status === "pending" && s.phone_request_id).map((s) => s.phone_request_id as string));
     ids.forEach((id) => void pollPhones(id));
@@ -105,7 +97,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
         const batch = chosen.slice(i, i + 10);
         const res = await fetch("/api/hunt/reveal", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ people: batch.map((p) => ({ id: p.id, name: p.name, title: p.title, company: p.company })), phone: wantPhone }),
+          body: JSON.stringify({ people: batch.map((p) => ({ id: p.id, name: p.name, title: p.title, company: p.company })), phone: wantPhone, email: wantEmail }),
         });
         const d = await res.json();
         if (!res.ok) { setError(d.error ?? "Reveal failed."); break; }
@@ -117,7 +109,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
       if (ok) setNote(`${ok} contact(s) revealed and saved. See the Saved contacts tab.`);
       setPicked(new Set());
     } catch { setError("Network problem while revealing. Check Saved contacts before retrying."); }
-    finally { setRevealing(false); router.refresh(); void loadCredits(); }
+    finally { setRevealing(false); router.refresh(); }
   }
 
   // AI ranking
@@ -174,11 +166,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
             </div>
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <CreditCard label="Email credits left" c={credits?.email} loading={credits === null} reason={credits?.reason} note={`Each email reveal uses ${COST_EMAIL} credit`} />
-                <CreditCard label="Mobile credits left" c={credits?.phone} loading={credits === null} reason={credits?.reason} note={`Each phone reveal uses ${COST_PHONE} credits`} />
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-500"><b className="text-slate-700">Searching is free.</b> Credits are used only when you click Reveal, and people already revealed are never charged again.</div>
-              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-500"><b className="text-slate-700">Searching is free.</b> Apollo credits are used only when you click Reveal, and people already revealed are never charged again.</div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
                 <div className="grid gap-4 md:grid-cols-2">
@@ -230,12 +218,15 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
                   </div>
                   <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-slate-200 bg-slate-50 px-5 py-4">
                     <div className="text-sm">
-                      <label className="flex items-center gap-2 text-slate-700"><input type="checkbox" checked={wantPhone} onChange={(e) => setWantPhone(e.target.checked)} /> Also reveal mobile phone (+{COST_PHONE} credits each)</label>
-                      <div className={`mt-1 text-xs ${overBudget ? "font-bold text-red-600" : "text-slate-500"}`}>
-                        {chosen.length === 0 ? "Tick the people you want, then reveal." : `${chosen.length} selected → up to ${estimate} credits${left !== undefined && left !== null ? ` (you have ${left})` : ""}${overBudget ? ". Not enough credits." : "."}`}
+                      <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-700">
+                        <label className="flex items-center gap-2"><input type="checkbox" checked={wantEmail} onChange={(e) => setWantEmail(e.target.checked)} /> Email + LinkedIn link ({COST_EMAIL} credit each)</label>
+                        <label className="flex items-center gap-2"><input type="checkbox" checked={wantPhone} onChange={(e) => setWantPhone(e.target.checked)} /> Mobile phone (+{COST_PHONE} credits each)</label>
+                      </div>
+                      <div className={`mt-1 text-xs ${nothingTicked ? "font-bold text-red-600" : "text-slate-500"}`}>
+                        {nothingTicked ? "Tick at least one option." : chosen.length === 0 ? "Tick the people you want, then reveal." : `${chosen.length} selected → up to ${estimate} Apollo credits.`}
                       </div>
                     </div>
-                    <button onClick={() => void reveal()} disabled={!chosen.length || revealing || overBudget} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                    <button onClick={() => void reveal()} disabled={!chosen.length || revealing || nothingTicked} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
                       {revealing && <Loader2 size={16} className="animate-spin" />} Reveal {chosen.length || ""} contact{chosen.length === 1 ? "" : "s"}
                     </button>
                   </div>
@@ -279,7 +270,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
       {tab === "settings" && isLeader && (
         <div className="mt-5 max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-soft">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><KeyRound size={16} /> Apollo API key for your college</div>
-          <p className="mt-2 text-sm text-slate-500">Credits are used from your college's own Apollo account. The key is encrypted before it is stored and is never shown again. Use a <b>Master</b> API key from a paid Apollo plan (Apollo → Settings → Integrations → API).</p>
+          <p className="mt-2 text-sm text-slate-500">Credits are used from your college's own Apollo account. The key is encrypted before it is stored and is never shown again. Create it in Apollo → Settings → Integrations → API, with access to People Search and People Enrichment (or tick “Set as master key”).</p>
           <div className="mt-3 text-sm">{hasKey ? <span className="font-semibold text-emerald-700">A key is saved (ending {keyHint ?? "••••"}).</span> : <span className="font-semibold text-amber-700">No key saved yet.</span>}</div>
           <input type="password" autoComplete="off" className={`${input} mt-4`} value={keyInput} onChange={(e) => setKeyInput(e.target.value)} placeholder={hasKey ? "Paste a new key to replace the saved one" : "Paste Apollo API key"} />
           <div className="mt-3 flex gap-2">
@@ -288,17 +279,6 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved }: 
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function CreditCard({ label, c, loading, reason, note }: { label: string; c?: { limit: number; used: number; left: number } | null; loading: boolean; reason?: string; note: string }) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
-      <div className="text-xs font-semibold text-slate-500">{label}</div>
-      <div className="mt-1 text-2xl font-extrabold text-slate-900">{loading ? "…" : c ? c.left.toLocaleString("en-IN") : "—"}</div>
-      <div className="text-xs text-slate-400">{c ? `${c.used.toLocaleString("en-IN")} used of ${c.limit.toLocaleString("en-IN")}` : loading ? "" : reason ? "Balance not available for this key" : ""}</div>
-      <div className="mt-1 text-[11px] text-slate-400">{note}</div>
     </div>
   );
 }
