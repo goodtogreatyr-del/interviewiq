@@ -4,28 +4,22 @@ import { Activity, ArrowLeft, BarChart3, BookOpen, ClipboardList, GraduationCap,
 import { createClient } from "@/lib/supabase/server";
 import {
   aggregateByGroup,
-  contextLabel,
   skillLabels,
-  type CollegeReport,
   type GroupBy,
   type Track,
 } from "@/lib/growth";
+import { fingerprintOf, groupOfFor, latestPerStudent, loadCollegeReports } from "@/lib/improvement";
+import GeneratePlanButton from "./generate-plan-button";
 
 export const dynamic = "force-dynamic";
 
 type SearchParams = Promise<{ track?: string; by?: string }>;
 
-type SessionRel = {
-  interview_type: string;
-  student_id: string;
-  interview_context: Record<string, unknown> | null;
-  student_profiles: { batch_id: string | null } | { batch_id: string | null }[] | null;
-};
-type Row = {
-  created_at: string;
-  overall_score: number | null;
-  rubric_scores: Record<string, unknown> | null;
-  interview_sessions: SessionRel | SessionRel[] | null;
+type StoredPlan = {
+  group_name: string;
+  fingerprint: string;
+  updated_at: string;
+  plan: { summary?: string; actions?: { key: string; diagnosis: string; session: string; practice: string; faculty_profile: string }[] };
 };
 
 const nav = [
@@ -87,40 +81,22 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
   const membership = memberships[0];
   const collegeId = membership.college_id as string;
 
-  const [collegeResult, batchesResult, reportsResult] = await Promise.all([
+  const [collegeResult, loaded, plansResult] = await Promise.all([
     supabase.from("colleges").select("name").eq("id", collegeId).maybeSingle(),
-    supabase.from("college_batches").select("id, name").eq("college_id", collegeId),
-    supabase
-      .from("assessment_reports")
-      .select("created_at, overall_score, rubric_scores, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id))")
-      .eq("college_id", collegeId)
-      .order("created_at", { ascending: false })
-      .limit(2000),
+    loadCollegeReports(supabase, collegeId),
+    supabase.from("improvement_plans").select("group_name, fingerprint, updated_at, plan").eq("college_id", collegeId).eq("track", track).eq("group_by", by),
   ]);
 
-  if (collegeResult.error || batchesResult.error || reportsResult.error) {
-    console.error("Improvement hub query failed", { college: collegeResult.error, batches: batchesResult.error, reports: reportsResult.error });
+  if (collegeResult.error || loaded.error) {
+    console.error("Improvement hub query failed", { college: collegeResult.error, loaded: loaded.error });
     return <AccessMessage title="Improvement hub could not be loaded" message="Please refresh the page. If the issue continues, ask your administrator to verify the placement workspace permissions." />;
   }
 
-  const batchNames = new Map((batchesResult.data ?? []).map((b) => [b.id as string, b.name as string]));
   const collegeName = collegeResult.data?.name ?? "College workspace";
-
-  const reports: CollegeReport[] = ((reportsResult.data ?? []) as unknown as Row[]).flatMap((row) => {
-    const session = Array.isArray(row.interview_sessions) ? row.interview_sessions[0] : row.interview_sessions;
-    if (!session || (session.interview_type !== "HR" && session.interview_type !== "DOMAIN")) return [];
-    const profile = Array.isArray(session.student_profiles) ? session.student_profiles[0] : session.student_profiles;
-    return [{
-      created_at: row.created_at,
-      track: session.interview_type as Track,
-      studentId: session.student_id,
-      batch: profile?.batch_id ? batchNames.get(profile.batch_id) ?? "Assigned batch" : "No batch assigned",
-      domain: contextLabel(session.interview_context, "specialization"),
-      industry: contextLabel(session.interview_context, "industry"),
-      rubric_scores: row.rubric_scores,
-      overall_score: row.overall_score,
-    }];
-  });
+  const reports = loaded.reports;
+  const isLeader = membership.role === "college_admin" || membership.role === "placement_head";
+  const storedPlans = new Map(((plansResult.data ?? []) as StoredPlan[]).map((p) => [p.group_name, p]));
+  const groupOf = groupOfFor(by);
 
   const groups = aggregateByGroup(reports, track, by);
   const skillKeys = Object.keys(skillLabels(track));
@@ -236,6 +212,7 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
             <section className="mt-6">
               <h2 className="flex items-center gap-2 font-bold text-slate-900"><ClipboardList size={18} className="text-indigo-600" /> Action plan for faculty</h2>
               <p className="mt-1 text-sm text-slate-500">Top two weak skills for each {groupTitle.toLowerCase()}, with a suggested session. Assign a faculty member to each action.</p>
+              {isLeader ? <GeneratePlanButton track={track} by={by} hasPlans={storedPlans.size > 0} /> : <p className="mt-2 text-xs text-slate-400">The admin or placement head can generate the AI plan.</p>}
               {actionGroups.length === 0 ? (
                 <p className="mt-3 rounded-xl bg-white p-4 text-sm text-slate-500">No group has a skill that is weak for 30% or more of its students.</p>
               ) : (
@@ -243,14 +220,33 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
                   {actionGroups.map((group) => (
                     <article key={group.name} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                       <div className="flex items-start justify-between gap-3"><h3 className="font-bold text-slate-900">{group.name}</h3><span className="text-xs text-slate-400">{group.students} {group.students === 1 ? "student" : "students"}{group.smallSample ? " · small sample" : ""}</span></div>
+                      {(() => { const st = storedPlans.get(group.name); return st && st.fingerprint === fingerprintOf(latestPerStudent(reports, track, groupOf, group.name)) && st.plan.summary ? <p className="mt-2 text-sm italic text-slate-500">{st.plan.summary}</p> : null; })()}
                       <ul className="mt-3 space-y-3">
-                        {group.actions.map((action) => (
+                        {group.actions.map((action) => {
+                          const stored = storedPlans.get(group.name);
+                          const fresh = stored && stored.fingerprint === fingerprintOf(latestPerStudent(reports, track, groupOf, group.name));
+                          const ai = fresh ? stored.plan.actions?.find((a) => a.key === action.key) : undefined;
+                          return (
                           <li key={action.key} className="rounded-xl bg-slate-50 p-3">
                             <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-slate-800">{action.label}</p><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${action.priority === "High" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700"}`}>{action.priority} · {action.weakPct}% weak</span></div>
-                            <p className="mt-1.5 text-sm leading-6 text-slate-600">{action.action}</p>
+                            {ai ? (
+                              <div className="mt-2 space-y-2 text-sm leading-6 text-slate-600">
+                                <p><span className="font-semibold text-slate-800">What went wrong: </span>{ai.diagnosis}</p>
+                                <p><span className="font-semibold text-slate-800">Session: </span>{ai.session}</p>
+                                <p><span className="font-semibold text-slate-800">Student task: </span>{ai.practice}</p>
+                                <p><span className="font-semibold text-slate-800">Best led by: </span>{ai.faculty_profile}</p>
+                                <span className="inline-block rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700">AI plan from this group&apos;s interviews</span>
+                              </div>
+                            ) : (
+                              <>
+                                <p className="mt-1.5 text-sm leading-6 text-slate-600">{action.action}</p>
+                                <span className="mt-2 inline-block rounded-full bg-slate-200/70 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">General suggestion</span>
+                              </>
+                            )}
                             <p className="mt-2 text-xs text-slate-400">Assign faculty: ____________</p>
                           </li>
-                        ))}
+                          );
+                        })}
                       </ul>
                     </article>
                   ))}
