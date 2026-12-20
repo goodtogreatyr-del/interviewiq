@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Flame, Loader2, RefreshCw, Search } from "lucide-react";
@@ -14,16 +14,18 @@ const ago = (iso: string | null) => {
   return m < 2 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 
-export default function HotPanel({ chips, activeHk, activeHq, activeCity, cityError, activeLabel, fetchedAt, leader }: {
-  chips: HotChip[]; activeHk: string | null; activeHq: string | null; activeCity: string | null; cityError: string | null; activeLabel: string | null; fetchedAt: string | null; leader: boolean;
+export default function HotPanel({ chips, activeHk, activeHq, cityText, cityError, activeLabel, fetchedAt, leader }: {
+  chips: HotChip[]; activeHk: string | null; activeHq: string | null; cityText: string; cityError: string | null; activeLabel: string | null; fetchedAt: string | null; leader: boolean;
 }) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("idle");
   const [note, setNote] = useState<string | null>(null);
+  const [pickHk, setPickHk] = useState<string | null>(activeHk);
   const [custom, setCustom] = useState(activeHq ?? "");
   const [other, setOther] = useState(Boolean(activeHq));
+  const [cityBox, setCityBox] = useState(cityText);
   const [warm, setWarm] = useState<string | null>(null);
-  const started = useRef<string | null>(null);
+  const token = useRef(0);
 
   const post = useCallback(async (payload: Record<string, unknown>) => {
     const res = await fetch("/api/jobs/hot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -41,34 +43,33 @@ export default function HotPanel({ chips, activeHk, activeHq, activeCity, cityEr
     return "failed";
   }, [post]);
 
-  // when a field or typed keyword is open, make sure its posts are up to date (the server decides: saved or fetch)
-  useEffect(() => {
-    const sig = activeHk ? `hk:${activeHk}|${activeCity ?? ""}` : activeHq ? `hq:${activeHq}|${activeCity ?? ""}` : null;
-    if (!sig) { setPhase("idle"); setNote(null); started.current = null; return; }
-    if (started.current === sig) return;
-    started.current = sig;
-    let current = true;
-    const isCurrent = () => current && started.current === sig;
-    (async () => {
-      setPhase("checking"); setNote(null);
-      const { ok, data } = await post(activeHk ? { hk: activeHk, city: activeCity } : { hq: activeHq, city: activeCity });
+  // Nothing is fetched when a domain is only picked. The Search button shows the saved posts at once, and
+  // the server then decides whether they are fresh enough (nothing new fetched) or a new LinkedIn fetch is needed.
+  async function runSearch() {
+    const typed = custom.trim();
+    const usingOther = other && typed.length >= 2;
+    if (!usingOther && !pickHk) { setPhase("error"); setNote("Pick a domain first, then press Search."); return; }
+    const mine = ++token.current;
+    const isCurrent = () => token.current === mine;
+    const cityPart = cityBox.trim() ? `&city=${encodeURIComponent(cityBox.trim())}` : "";
+    router.push(`/jobs?type=hot${usingOther ? `&hq=${encodeURIComponent(typed)}` : `&hk=${pickHk}`}${cityPart}`);
+    setPhase("checking"); setNote(null);
+    const { ok, data } = await post(usingOther ? { hq: typed } : { hk: pickHk });
+    if (!isCurrent()) return;
+    if (!ok) { setPhase("error"); setNote(String(data.error ?? "Something went wrong.")); return; }
+    if (data.reusedFrom && data.reusedFrom !== data.label) setNote(`Covered by the saved “${data.reusedFrom}” posts.`);
+    if (data.state === "cached") { setPhase("cached"); router.refresh(); return; }
+    if (data.state === "cap") { setPhase("cap"); setNote(data.scope === "student" ? "You have used today's fresh searches." : "Today's fresh-search limit is used up."); return; }
+    if (data.state === "failed") { setPhase("failed"); return; }
+    if (data.state === "unavailable") { setPhase("unavailable"); return; }
+    if (data.state === "running" && data.runId) {
+      setPhase("running");
+      const end = await poll(String(data.runId), isCurrent);
       if (!isCurrent()) return;
-      if (!ok) { setPhase("error"); setNote(String(data.error ?? "Something went wrong.")); return; }
-      if (data.reusedFrom && data.reusedFrom !== activeLabel) setNote(`Your search is covered by “${data.reusedFrom}”, so saved posts are shown.`);
-      if (data.state === "cached") { setPhase("cached"); return; }
-      if (data.state === "cap") { setPhase("cap"); setNote(data.scope === "student" ? "You have used today's fresh searches." : "Today's fresh-search limit is used up."); return; }
-      if (data.state === "failed") { setPhase("failed"); return; }
-      if (data.state === "unavailable") { setPhase("unavailable"); return; }
-      if (data.state === "running" && data.runId) {
-        setPhase("running");
-        const end = await poll(String(data.runId), isCurrent);
-        if (!isCurrent()) return;
-        setPhase(end === "ready" ? "ready" : "failed");
-        router.refresh();
-      }
-    })();
-    return () => { current = false; };
-  }, [activeHk, activeHq, activeCity, activeLabel, post, poll, router]);
+      setPhase(end === "ready" ? "ready" : "failed");
+      router.refresh();
+    }
+  }
 
   async function warmAll() {
     if (!window.confirm(`Fetch fresh posts for all ${chips.length} fields now? Fields saved in the last day are skipped, only the rest are fetched.`)) return;
@@ -114,20 +115,20 @@ export default function HotPanel({ chips, activeHk, activeHq, activeCity, cityEr
         {leader && <button onClick={() => void warmAll()} disabled={warm !== null && !warm.startsWith("Done")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-60"><RefreshCw size={12} /> {warm ?? "Refresh all fields"}</button>}
       </div>
       <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-        <Link href={`/jobs?type=hot${activeCity ? `&city=${encodeURIComponent(activeCity)}` : ""}`} className={`rounded-full border px-3 py-1.5 ${!activeHk && !activeHq ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-600"}`}>All hot posts</Link>
+        <Link href={`/jobs?type=hot${cityText ? `&city=${encodeURIComponent(cityText)}` : ""}`} className={`rounded-full border px-3 py-1.5 ${!activeHk && !activeHq ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-600"}`}>All hot posts</Link>
         {chips.map((c) => (
-          <Link key={c.key} href={`/jobs?type=hot&hk=${c.key}${activeCity ? `&city=${encodeURIComponent(activeCity)}` : ""}`} className={`rounded-full border px-3 py-1.5 ${activeHk === c.key ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-700 hover:border-orange-300"}`}>
-            {c.label}{c.count > 0 && <span className={`ml-1 ${activeHk === c.key ? "opacity-80" : "text-slate-400"}`}>{c.count}</span>}
+          <button type="button" key={c.key} onClick={() => { setPickHk(c.key); setOther(false); }} className={`rounded-full border px-3 py-1.5 ${!other && pickHk === c.key ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-700 hover:border-orange-300"}`}>
+            {c.label}{c.count > 0 && <span className={`ml-1 ${!other && pickHk === c.key ? "opacity-80" : "text-slate-400"}`}>{c.count}</span>}
             {c.state === "fresh" && <span title="Saved recently" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 align-middle" />}
-          </Link>))}
-        <button type="button" onClick={() => setOther((v) => !v)} className={`rounded-full border px-3 py-1.5 ${other || activeHq ? "border-orange-500 bg-orange-500 text-white" : "border-dashed border-slate-400 text-slate-700"}`}>Other…</button>
+          </button>))}
+        <button type="button" onClick={() => setOther((v) => !v)} className={`rounded-full border px-3 py-1.5 ${other ? "border-orange-500 bg-orange-500 text-white" : "border-dashed border-slate-400 text-slate-700"}`}>Other…</button>
       </div>
-      {(other || activeHq) && (
-        <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); const v = custom.trim(); if (v.length >= 2) router.push(`/jobs?type=hot&hq=${encodeURIComponent(v)}${activeCity ? `&city=${encodeURIComponent(activeCity)}` : ""}`); }}>
-          <input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={40} placeholder="Type another domain, e.g. customer success" className="min-w-[14rem] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" />
-          <button className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white"><Search size={14} /> Search posts</button>
-        </form>)}
-      <p className="mt-3 text-[11px] font-medium text-slate-500">Jobs are from India only. {activeCity ? <>Showing <b>{activeCity}</b> posts first, then India posts that name no city. Clear the City box to see all of India.</> : "Most hiring posts do not name a city, so those are shown as “city not mentioned”. Type a city below to see matching posts first."}</p>
+      <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_16rem_auto]" onSubmit={(e) => { e.preventDefault(); void runSearch(); }}>
+        {other ? <input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={40} placeholder="Type another domain, e.g. customer success" className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" /> : <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">{pickHk ? <>Domain: <b>{chips.find((c) => c.key === pickHk)?.label}</b></> : "Step 1: pick a domain above"}</div>}
+        <input value={cityBox} onChange={(e) => setCityBox(e.target.value)} maxLength={30} placeholder="City in India (optional)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" />
+        <button disabled={phase === "checking" || phase === "running"} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-5 py-2 text-sm font-semibold text-white disabled:opacity-60"><Search size={14} /> Search</button>
+      </form>
+      <p className="mt-2 text-[11px] font-medium text-slate-500">Jobs are from India only. {cityText && !cityError ? <>Posts that name <b>{cityText}</b> come first, then India posts that name no city.</> : "Most hiring posts do not name a city, so those show as “city not mentioned”. A city only sorts and narrows the saved posts, it does not start a new search."}</p>
       {cityError && <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{cityError}</div>}
       {banner && (
         <div className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${tone[banner.tone]}`}>

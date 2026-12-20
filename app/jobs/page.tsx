@@ -110,14 +110,13 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   if (type === "hot") {
     const { data: rows } = await supabase.from("hot_searches").select("query_key, label, status, fetched_at, post_count");
     hotRows = (rows ?? []) as HotRow[];
-    if (hk) active = resolvePreset(presetByKey(hk)!, cityOk);
-    else if (hq) { const r = resolveCustom(hq, hotRows, cityOk); if (!("error" in r)) active = r; }
+    if (hk) active = resolvePreset(presetByKey(hk)!);
+    else if (hq) { const r = resolveCustom(hq, hotRows); if (!("error" in r)) active = r; }
 
     let ids: string[] | null = null;
     if (active) {
-      // the domain's India-wide posts (the city filter below narrows them) plus the city's own search, if there is one
-      const keys = [...new Set([active.key, active.key.split("@")[0]])];
-      const { data: links } = await supabase.from("hot_search_results").select("job_id").in("query_key", keys).limit(1000);
+      // the domain's saved India-wide posts; the city box below only sorts and narrows them
+      const { data: links } = await supabase.from("hot_search_results").select("job_id").eq("query_key", active.key).limit(1000);
       ids = [...new Set((links ?? []).map((l) => l.job_id as string))];
     }
     if (ids !== null && ids.length === 0) {
@@ -184,9 +183,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             activeHk={hk || null}
             activeHq={hq || null}
             activeLabel={active?.label ?? null}
-            activeCity={cityOk?.name ?? null}
+            cityText={city}
             cityError={cityError}
-            fetchedAt={(hotRows.find((h) => h.query_key === active?.key) ?? hotRows.find((h) => h.query_key === active?.key.split("@")[0]))?.fetched_at ?? null}
+            fetchedAt={hotRows.find((h) => h.query_key === active?.key)?.fetched_at ?? null}
             leader={["college_admin", "placement_head"].includes(info.role ?? "")}
           />
         )}
@@ -195,12 +194,14 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           {type === "hot" && <input type="hidden" name="type" value="hot" />}
           {type === "hot" && hk && <input type="hidden" name="hk" value={hk} />}
           {type === "hot" && hq && <input type="hidden" name="hq" value={hq} />}
+          {type === "hot" && city && <input type="hidden" name="city" value={city} />}
+          {type === "hot" && <p className="text-sm font-bold text-slate-800 sm:col-span-2 lg:col-span-4">Narrow down the posts below <span className="font-medium text-slate-500">(optional, works on what is already shown)</span></p>}
           <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Role, skill or company<input name="q" defaultValue={q} placeholder="e.g. marketing analyst" className={field} /></label>
-          <label className="text-xs font-semibold text-slate-600">City<input name="city" defaultValue={city} placeholder="Any city in India, e.g. Pune" className={field} /></label>
+          {type === "regular" && <label className="text-xs font-semibold text-slate-600">City<input name="city" defaultValue={city} placeholder="Any city in India, e.g. Pune" className={field} /></label>}
           <label className="text-xs font-semibold text-slate-600">Your experience (years)<input name="exp" type="number" min={0} max={40} step={0.5} defaultValue={exp ?? ""} placeholder="0 for fresher" className={field} /></label>
-          <label className="text-xs font-semibold text-slate-600">Field
+          {type === "regular" && <label className="text-xs font-semibold text-slate-600">Field
             <select name="category" defaultValue={category} className={field}><option value="">All</option>{CATEGORIES.map((c) => <option key={c} value={c}>{c === "it" ? "IT" : c === "hr" ? "HR" : c[0].toUpperCase() + c.slice(1)}</option>)}</select>
-          </label>
+          </label>}
           {type === "regular" && (
             <label className="text-xs font-semibold text-slate-600">Portal
               <select name="portal" defaultValue={portal} className={field}><option value="">All</option>{Object.entries(PORTALS).filter(([k]) => REGULAR_PORTALS.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
@@ -208,10 +209,10 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           <label className="text-xs font-semibold text-slate-600">Posted
             <select name="days" defaultValue={days ?? ""} className={field}><option value="">Any time</option><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option></select>
           </label>
-          <label className="text-xs font-semibold text-slate-600">Min salary (LPA)<input name="salary" type="number" min={0} defaultValue={minSalary ?? ""} placeholder="e.g. 4" className={field} /></label>
-          <label className="text-xs font-semibold text-slate-600">Sort by
+          {type === "regular" && <label className="text-xs font-semibold text-slate-600">Min salary (LPA)<input name="salary" type="number" min={0} defaultValue={minSalary ?? ""} placeholder="e.g. 4" className={field} /></label>}
+          {type === "regular" && <label className="text-xs font-semibold text-slate-600">Sort by
             <select name="sort" defaultValue={sort} className={field}><option value="new">Newest first</option><option value="salary">Highest salary</option></select>
-          </label>
+          </label>}
           <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-3">
             <button className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white">Search</button>
             <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600">Clear</Link>
