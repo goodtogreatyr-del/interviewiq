@@ -22,7 +22,7 @@ export type CleanJob = {
   raw: Record<string, unknown>;
 };
 
-export type MapContext = { kind: string; keyword: string | null; city: string | null; fieldMap?: Record<string, unknown> | null; terms?: string[] | null };
+export type MapContext = { kind: string; keyword: string | null; city: string | null; fieldMap?: Record<string, unknown> | null; terms?: string[] | null; requireCity?: string | null };
 export type MapResult = { job: CleanJob | null; reason?: string };
 
 const KEYS = {
@@ -220,6 +220,27 @@ function cityFromText(text: string): string {
   return /\bremote\b|work from home|\bwfh\b/.test(lower) ? "Remote" : "";
 }
 
+// ---- India only ----
+const FOREIGN = /\b(usa|u\.s\.a?|united states|united kingdom|u\.k\.|uk|uae|dubai|abu dhabi|sharjah|saudi|riyadh|jeddah|qatar|doha|kuwait|oman|bahrain|singapore|malaysia|kuala lumpur|canada|toronto|vancouver|australia|sydney|melbourne|new zealand|germany|berlin|munich|france|paris|netherlands|amsterdam|ireland|dublin|london|new york|san francisco|seattle|austin|boston|chicago|california|texas|europe|philippines|manila|indonesia|jakarta|thailand|bangkok|nigeria|lagos|kenya|nairobi|south africa|egypt|cairo|pakistan|karachi|lahore|bangladesh|dhaka|sri lanka|colombo|nepal|kathmandu)\b/i;
+export const isForeignPlace = (text: string) => FOREIGN.test(text);
+
+// A post is treated as outside India only when it names a foreign place and gives no sign of India at all.
+export function looksForeign(text: string): boolean {
+  if (!text || !FOREIGN.test(text)) return false;
+  if (/\bindia\b|\bindian\b/i.test(text)) return false;
+  const c = cityFromText(text);
+  return !(c && c !== "Remote");
+}
+
+function mentionsCity(text: string, city: string): boolean {
+  const lower = text.toLowerCase();
+  const wanted = new Set([city]);
+  if (city === "Delhi") wanted.add("Delhi NCR");
+  const names = new Set<string>([city.toLowerCase()]);
+  for (const [alias, value] of Object.entries(CITY_ALIASES)) if (wanted.has(value)) names.add(alias);
+  return [...names].some((n) => new RegExp(`(^|[^a-z])${n.replace(/[/ ]/g, "[/ ]")}([^a-z]|$)`).test(lower));
+}
+
 function titleFromPost(text: string, keyword: string | null): string {
   const clean = text.replace(/#/g, "").replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}]/gu, "").replace(/\s+/g, " ").trim();
   if (keyword) {
@@ -259,8 +280,10 @@ export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult
     const roleWords = ctx.terms && ctx.terms.length > 0 ? ctx.terms : ctx.keyword ? [ctx.keyword] : [];
     const hit = roleWords.length === 0 ? null : roleWords.find((t) => postMentionsRole(post, t)) ?? null;
     if (roleWords.length > 0 && !hit) return { job: null, reason: "other role" };
+    if (looksForeign(post)) return { job: null, reason: "outside India" };
+    if (ctx.requireCity && !mentionsCity(post, ctx.requireCity)) return { job: null, reason: "other city" };
     title = titleFromPost(post, hit ?? ctx.keyword);
-    postCity = cityFromText(post);
+    postCity = ctx.requireCity || cityFromText(post);
     if (!company) company = flatText(getPath(row, "author.name")) || flatText(getPath(row, "author.info"));
   }
   if (!title) return { job: null, reason: "no title" };

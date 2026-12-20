@@ -10,9 +10,12 @@
 //  * The role words are the words recruiters actually write in an opening post ("sales executive", "BDE",
 //    "management trainee"); each preset uses the three that catch the most posts for that field.
 
+import { isForeignPlace, normCity } from "./mappers";
+
 export type Preset = { key: string; label: string; terms: string[]; aliases: string[] };
 
 const HIRING_SHORT = '(hiring OR vacancy OR "job opening" OR "share your CV")';
+const HIRING_3 = '(hiring OR vacancy OR "job opening")';
 const HIRING_FULL = '(hiring OR vacancy OR "job opening" OR openings OR "share your CV" OR "apply now")';
 
 export const PRESETS: Preset[] = [
@@ -21,7 +24,6 @@ export const PRESETS: Preset[] = [
   { key: "operations", label: "Operations", terms: ["operations executive", "supply chain", "logistics"], aliases: ["operations", "operations manager", "ops", "procurement", "supply chain executive"] },
   { key: "finance", label: "Finance", terms: ["finance executive", "financial analyst", "accounts executive"], aliases: ["finance", "accounts", "accountant", "accounting", "fp&a", "audit"] },
   { key: "hr", label: "HR", terms: ["HR executive", "talent acquisition", "HR generalist"], aliases: ["hr", "human resources", "recruiter", "hr manager", "recruitment"] },
-  { key: "management-trainee", label: "Management trainee", terms: ["management trainee", "graduate trainee", "MBA"], aliases: ["management trainee", "mt", "gt", "graduate engineer trainee", "mba fresher", "mba freshers", "pgdm"] },
   { key: "consulting", label: "Consulting & strategy", terms: ["consultant", "business analyst", "strategy analyst"], aliases: ["consulting", "strategy", "business analysis", "associate consultant"] },
   { key: "analytics", label: "Data & analytics", terms: ["data analyst", "analytics", "MIS executive"], aliases: ["data", "mis", "analyst", "business intelligence", "bi analyst", "power bi"] },
   { key: "banking", label: "Banking & BFSI", terms: ["relationship manager", "credit analyst", "banking"], aliases: ["bfsi", "bank", "credit", "loan", "insurance", "wealth", "investment banking"] },
@@ -30,7 +32,31 @@ export const PRESETS: Preset[] = [
 ];
 
 const quote = (t: string) => (/\s/.test(t) ? `"${t}"` : t);
-export const presetQuery = (p: Preset) => `(${p.terms.map(quote).join(" OR ")}) ${HIRING_SHORT}`;
+
+// ---- location: India only. No city -> the word India is part of the search; a city -> the city replaces it ----
+export type City = { name: string; key: string };
+const CITY_TERMS: Record<string, string[]> = { Bangalore: ["Bangalore", "Bengaluru"], Gurugram: ["Gurugram", "Gurgaon"], Delhi: ["Delhi", "NCR"], "Delhi NCR": ["Delhi", "NCR"] };
+
+export function parseCity(raw: string | null | undefined): City | null | { error: string } {
+  const cleaned = (raw ?? "").replace(/[^\p{L} ]/gu, " ").replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+  if (cleaned.length < 3 || cleaned.length > 30) return { error: "Type a city in India, for example Pune." };
+  if (isForeignPlace(cleaned)) return { error: "Job Search shows jobs in India only. Type an Indian city." };
+  const name = normCity(cleaned);
+  return { name, key: name.toLowerCase().replace(/\s+/g, "-") };
+}
+
+// How many OR operators a query may hold stays at 5 or fewer: every extra OR makes LinkedIn's search stricter
+// (the long query tried earlier returned nothing). So with a city the hiring words are trimmed to make room.
+function buildQuery(core: string, wide: boolean, city: City | null): string {
+  if (!city) return `${core} ${wide ? HIRING_FULL : HIRING_SHORT} India`;
+  const t = CITY_TERMS[city.name];
+  if (t) return `${core} ${HIRING_3} (${t.map(quote).join(" OR ")})`;
+  return `${core} ${HIRING_SHORT} ${quote(city.name)}`;
+}
+const suffix = (city: City | null) => (city ? `@${city.key}` : "");
+const labelWith = (label: string, city: City | null) => (city ? `${label} · ${city.name}` : label);
+export const presetQuery = (p: Preset, city: City | null = null) => buildQuery(`(${p.terms.map(quote).join(" OR ")})`, false, city);
 
 // ---- normalising a typed keyword so repeats of the same search are recognised ----
 
@@ -59,13 +85,13 @@ const coveredBy = (toks: string[]) => presetKeys.find(({ keys }) => [...keys].so
   return kt.every((t) => toks.includes(t)) && toks.length <= kt.length + 1;
 }))?.preset;
 
-export type Resolved = { key: string; label: string; query: string; terms: string[]; presetKey: string | null; reusedFrom: string | null };
+export type Resolved = { key: string; label: string; query: string; terms: string[]; presetKey: string | null; reusedFrom: string | null; city: City | null };
 
 export function presetByKey(key: string): Preset | undefined {
   return PRESETS.find((p) => p.key === key);
 }
-export function resolvePreset(p: Preset): Resolved {
-  return { key: `preset:${p.key}`, label: p.label, query: presetQuery(p), terms: p.terms.map((t) => t.toLowerCase()), presetKey: p.key, reusedFrom: null };
+export function resolvePreset(p: Preset, city: City | null = null): Resolved {
+  return { key: `preset:${p.key}${suffix(city)}`, label: labelWith(p.label, city), query: presetQuery(p, city), terms: p.terms.map((t) => t.toLowerCase()), presetKey: p.key, reusedFrom: null, city };
 }
 
 // Clean what a student typed: letters, digits and a few symbols only; Boolean words and brackets removed.
@@ -83,24 +109,26 @@ const jaccard = (a: string[], b: string[]) => {
 
 // existing = searches this college has already run (query_key, label). A typed keyword that means the same as a preset
 // or as an earlier search is mapped onto it, so the saved answer is reused instead of paying for a new fetch.
-export function resolveCustom(raw: string, existing: Array<{ query_key: string; label: string }>): Resolved | { error: string } {
+export function resolveCustom(raw: string, existing: Array<{ query_key: string; label: string }>, city: City | null = null): Resolved | { error: string } {
   const cleaned = cleanKeyword(raw);
   const toks = tokensOf(cleaned);
   if (cleaned.length < 2 || toks.length === 0 || toks.every((t) => /^\d+$/.test(t))) return { error: "Type a role or field, for example “customer success” or “retail operations”." };
   const key = toks.join(" ");
   for (const { preset, keys } of presetKeys) {
-    if (keys.has(key)) return { ...resolvePreset(preset), reusedFrom: preset.label };
+    if (keys.has(key)) return { ...resolvePreset(preset, city), reusedFrom: preset.label };
   }
   const covering = coveredBy(toks);
-  if (covering) return { ...resolvePreset(covering), reusedFrom: covering.label };
+  if (covering) return { ...resolvePreset(covering, city), reusedFrom: covering.label };
   for (const e of existing) {
     if (e.query_key.startsWith("preset:")) continue;
-    const other = e.query_key.replace(/^custom:/, "").split(" ");
+    const base = e.query_key.split("@")[0];
+    const other = base.replace(/^custom:/, "").split(" ");
     if (other.join(" ") === key || (toks.length >= 2 && other.length >= 2 && jaccard(toks, other) >= 0.8)) {
-      return { key: e.query_key, label: e.label, query: `${quote(e.label.toLowerCase())} ${HIRING_FULL}`, terms: [e.label.toLowerCase()], presetKey: null, reusedFrom: e.label };
+      const baseLabel = e.label.split(" · ")[0];
+      return { key: `${base}${suffix(city)}`, label: labelWith(baseLabel, city), query: buildQuery(quote(baseLabel.toLowerCase()), true, city), terms: [baseLabel.toLowerCase()], presetKey: null, reusedFrom: baseLabel, city };
     }
   }
   const phrase = cleaned.toLowerCase();
   const label = cleaned.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
-  return { key: `custom:${key}`, label, query: `${quote(phrase)} ${HIRING_FULL}`, terms: [phrase], presetKey: null, reusedFrom: null };
+  return { key: `custom:${key}${suffix(city)}`, label: labelWith(label, city), query: buildQuery(quote(phrase), true, city), terms: [phrase], presetKey: null, reusedFrom: null, city };
 }
