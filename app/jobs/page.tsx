@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Briefcase, ExternalLink, Flame, MapPin } from "lucide-react";
 import { categorize } from "@/lib/jobs/mappers";
+import { PRESETS, cleanKeyword, presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
+import HotPanel, { type HotChip } from "./hot-panel";
 import { createClient } from "@/lib/supabase/server";
 import JobActions from "./job-actions";
 
@@ -70,6 +72,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const minSalary = one(sp.salary) !== "" && Number.isFinite(Number(one(sp.salary))) ? Number(one(sp.salary)) : null;
   const sort = one(sp.sort) === "salary" ? "salary" : "new";
   const type = one(sp.type) === "hot" ? "hot" : "regular";
+  const hk = presetByKey(one(sp.hk)) ? one(sp.hk) : "";
+  const hq = !hk ? cleanKeyword(one(sp.hq)) : "";
   const page = Math.max(1, Math.floor(Number(one(sp.page)) || 1));
 
   type JobRow = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -95,10 +99,28 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     if (c !== "other") return c;
     return categorize(`${j.title ?? ""} ${j.matched_keyword ?? ""} ${String(j.description ?? "").slice(0, 400)}`, Array.isArray(j.skills) ? (j.skills as string[]) : []);
   };
+  type HotRow = { query_key: string; label: string; status: string; fetched_at: string | null; post_count: number };
+  let hotRows: HotRow[] = [];
+  let active: Resolved | null = null;
   if (type === "hot") {
-    const { data } = await common(supabase.from("jobs").select("*").eq("portal", "linkedin_post"))
-      .order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false }).limit(200);
-    jobs = ((data ?? []) as JobRow[]).filter((j) => !category || fieldOf(j) === category);
+    const { data: rows } = await supabase.from("hot_searches").select("query_key, label, status, fetched_at, post_count");
+    hotRows = (rows ?? []) as HotRow[];
+    if (hk) active = resolvePreset(presetByKey(hk)!);
+    else if (hq) { const r = resolveCustom(hq, hotRows); if (!("error" in r)) active = r; }
+
+    let ids: string[] | null = null;
+    if (active) {
+      const { data: links } = await supabase.from("hot_search_results").select("job_id").eq("query_key", active.key).limit(500);
+      ids = (links ?? []).map((l) => l.job_id as string);
+    }
+    if (ids !== null && ids.length === 0) {
+      jobs = [];
+    } else {
+      let hotQuery = common(supabase.from("jobs").select("*").eq("portal", "linkedin_post"));
+      if (ids) hotQuery = hotQuery.in("id", ids);
+      const { data } = await hotQuery.order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false }).limit(200);
+      jobs = ((data ?? []) as JobRow[]).filter((j) => !category || fieldOf(j) === category);
+    }
     jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)));
     count = jobs.length;
   } else {
@@ -124,10 +146,10 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const tabTotal = type === "hot" ? hotCount.count ?? 0 : regCount.count ?? 0;
   const pages = type === "hot" ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", q, city, category, portal, exp: exp ?? "", days: days ?? "", salary: minSalary ?? "", sort })) {
+  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", hk, hq, q, city, category, portal, exp: exp ?? "", days: days ?? "", salary: minSalary ?? "", sort })) {
     if (v !== "" && v !== "new") params.set(k, String(v));
   }
-  const tabHref = (t: "regular" | "hot") => { const x = new URLSearchParams(params); x.delete("page"); x.delete("portal"); if (t === "hot") x.set("type", "hot"); else x.delete("type"); const qs = x.toString(); return qs ? `/jobs?${qs}` : "/jobs"; };
+  const tabHref = (t: "regular" | "hot") => { const x = new URLSearchParams(params); x.delete("page"); x.delete("portal"); x.delete("hk"); x.delete("hq"); if (t === "hot") x.set("type", "hot"); else x.delete("type"); const qs = x.toString(); return qs ? `/jobs?${qs}` : "/jobs"; };
   const pageHref = (p: number) => `/jobs?${new URLSearchParams([...params, ["page", String(p)]]).toString()}`;
   const field = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-500";
 
@@ -148,8 +170,21 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           <Link href={tabHref("hot")} className={`rounded-xl border px-4 py-2.5 text-sm font-bold ${type === "hot" ? "border-orange-500 bg-orange-500 text-white" : "border-orange-300 bg-white text-orange-700"}`}><Flame size={14} className="mr-1 inline" />Hot <span className="ml-1 opacity-80">({hotCount.count ?? 0})</span><span className="block text-[11px] font-medium opacity-80">Fresh LinkedIn hiring posts</span></Link>
         </div>
 
+        {type === "hot" && (
+          <HotPanel
+            chips={PRESETS.map<HotChip>((p) => { const r = hotRows.find((h) => h.query_key === `preset:${p.key}`); return { key: p.key, label: p.label, count: r?.post_count ?? 0, state: !r ? "none" : r.fetched_at && Date.now() - new Date(r.fetched_at).getTime() < 24 * 3600e3 ? "fresh" : "old" }; })}
+            activeHk={hk || null}
+            activeHq={hq || null}
+            activeLabel={active?.label ?? null}
+            fetchedAt={hotRows.find((h) => h.query_key === active?.key)?.fetched_at ?? null}
+            leader={["college_admin", "placement_head"].includes(info.role ?? "")}
+          />
+        )}
+
         <form method="get" className="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:grid-cols-2 lg:grid-cols-4">
           {type === "hot" && <input type="hidden" name="type" value="hot" />}
+          {type === "hot" && hk && <input type="hidden" name="hk" value={hk} />}
+          {type === "hot" && hq && <input type="hidden" name="hq" value={hq} />}
           <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Role, skill or company<input name="q" defaultValue={q} placeholder="e.g. marketing analyst" className={field} /></label>
           <label className="text-xs font-semibold text-slate-600">City<input name="city" defaultValue={city} placeholder="e.g. Delhi" className={field} /></label>
           <label className="text-xs font-semibold text-slate-600">Your experience (years)<input name="exp" type="number" min={0} max={40} step={0.5} defaultValue={exp ?? ""} placeholder="0 for fresher" className={field} /></label>
@@ -179,7 +214,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="ml-2 font-bold text-indigo-700 underline">Clear filters and show all</Link>
           </div>
         ) : (
-          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? "No hot hiring posts yet." : "No jobs yet.") : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} found`}</p>
+          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : "No jobs yet.") : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} found`}</p>
         )}
 
         <ul className="mt-3 space-y-3">
