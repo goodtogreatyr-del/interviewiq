@@ -127,7 +127,7 @@ export default function HotPanel({ chips, activeHk, activeHq, activeCity, cityEr
           <input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={40} placeholder="Type another domain, e.g. customer success" className="min-w-[14rem] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" />
           <button className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white"><Search size={14} /> Search posts</button>
         </form>)}
-      <p className="mt-3 text-[11px] font-medium text-slate-500">Jobs are from India only. {activeCity ? <>Showing <b>{activeCity}</b>. Clear the City box below to see all of India.</> : "Pick a domain, then type a city below to narrow it down."}</p>
+      <p className="mt-3 text-[11px] font-medium text-slate-500">Jobs are from India only. {activeCity ? <>Showing <b>{activeCity}</b> posts first, then India posts that name no city. Clear the City box to see all of India.</> : "Most hiring posts do not name a city, so those are shown as “city not mentioned”. Type a city below to see matching posts first."}</p>
       {cityError && <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{cityError}</div>}
       {banner && (
         <div className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${tone[banner.tone]}`}>

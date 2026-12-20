@@ -86,7 +86,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const common = (qb: any) => {
     if (q) qb = qb.or(`title.ilike.%${q}%,company.ilike.%${q}%,matched_keyword.ilike.%${q}%`);
-    if (cityLike && !cityError) qb = qb.ilike("city", `%${cityLike}%`);
+    if (cityLike && !cityError) qb = type === "hot" ? qb.or(`city.ilike.%${cityLike}%,city.eq.India`) : qb.ilike("city", `%${cityLike}%`); // hot posts often name no place: they stay, shown after the city matches
     if (exp !== null) qb = qb.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
     if (days) qb = qb.gte("first_seen", new Date(Date.now() - days * 86400000).toISOString());
     if (minSalary !== null) qb = qb.gte("salary_max", minSalary);
@@ -129,7 +129,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       // India only: posts that name a foreign place and nothing Indian are hidden (older saved posts included)
       jobs = ((data ?? []) as JobRow[]).filter((j) => (!category || fieldOf(j) === category) && !looksForeign(String(j.description ?? "") + " " + String(j.city ?? "")));
     }
-    jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)));
+    jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)) || Number(a.city === "India") - Number(b.city === "India"));
     count = jobs.length;
   } else {
     let query = common(supabase.from("jobs").select("*", { count: "exact" })).in("portal", portal ? [portal] : REGULAR_PORTALS);
@@ -249,7 +249,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                   </div>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                  <span className="inline-flex items-center gap-1"><MapPin size={13} /> {job.city}</span>
+                  <span className="inline-flex items-center gap-1"><MapPin size={13} /> {type === "hot" && job.city === "India" ? "India · city not mentioned" : job.city}</span>
                   {meta.map((m) => <span key={m}>{m}</span>)}
                   <span>{ago(job.posted_date, job.first_seen)}</span>
                 </div>
