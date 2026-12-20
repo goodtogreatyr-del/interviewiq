@@ -33,7 +33,8 @@ export const PRESETS: Preset[] = [
 
 const quote = (t: string) => (/\s/.test(t) ? `"${t}"` : t);
 
-// ---- location: India only. No city -> the word India is part of the search; a city -> the city replaces it ----
+// ---- location: India only. Most hiring posts name no place, so without a city the search carries no location word and
+// foreign posts are dropped afterwards in code; with a city, the city name is part of the search ----
 export type City = { name: string; key: string };
 const CITY_TERMS: Record<string, string[]> = { Bangalore: ["Bangalore", "Bengaluru"], Gurugram: ["Gurugram", "Gurgaon"], Delhi: ["Delhi", "NCR"], "Delhi NCR": ["Delhi", "NCR"] };
 
@@ -49,7 +50,8 @@ export function parseCity(raw: string | null | undefined): City | null | { error
 // How many OR operators a query may hold stays at 5 or fewer: every extra OR makes LinkedIn's search stricter
 // (the long query tried earlier returned nothing). So with a city the hiring words are trimmed to make room.
 function buildQuery(core: string, wide: boolean, city: City | null): string {
-  if (!city) return `${core} ${wide ? HIRING_FULL : HIRING_SHORT} India`;
+  // no city: location is NOT put in the query, because most hiring posts never name a place and would be missed
+  if (!city) return `${core} ${wide ? HIRING_FULL : HIRING_SHORT}`;
   const t = CITY_TERMS[city.name];
   if (t) return `${core} ${HIRING_3} (${t.map(quote).join(" OR ")})`;
   return `${core} ${HIRING_SHORT} ${quote(city.name)}`;
