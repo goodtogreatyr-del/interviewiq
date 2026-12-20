@@ -24,8 +24,8 @@ export async function POST(request: Request) {
   const knownNames = (known ?? []).map((k) => k.name as string).slice(0, 80);
   const knownDomains = new Set((known ?? []).map((k) => k.domain as string));
 
-  const instructions = `You are a research assistant for a college placement cell. Today is ${iso(today)}. Use web search to find real, recent funding announcements. Never invent companies, amounts, dates or links. Only include a company if you found a news article or press release about its funding dated between ${iso(cutoff)} and ${iso(today)}. Reply with ONLY a JSON object, no other text:
-{"startups":[{"name":"","website":"https://company-site","sector":"","hq":"city, country","round":"Seed / Series A / ...","amount":"e.g. $5M or INR 40 crore","date":"YYYY-MM-DD","india_angle":"indian" or "foreign_entering_india","blurb":"one plain sentence on what the company does","source_url":"the exact URL of the funding article you read"}]}
+  const instructions = `You are a research assistant for a college placement cell. Today is ${iso(today)}. Use web search to find real, recent funding announcements. Never invent companies, amounts, dates or links. The website field must be the company's own homepage (search for it if the article does not give it), never the news site. Only include a company if you found a news article or press release about its funding dated between ${iso(cutoff)} and ${iso(today)}. Reply with ONLY a JSON object, no other text:
+{"startups":[{"name":"","website":"https://the-company-own-homepage.com","sector":"","hq":"city, country","round":"Seed / Series A / ...","amount":"e.g. $5M or INR 40 crore","date":"YYYY-MM-DD","india_angle":"indian" or "foreign_entering_india","blurb":"one plain sentence on what the company does","source_url":"the exact URL of the funding article you read"}]}
 Return up to 8 companies. "indian" means headquartered in India. "foreign_entering_india" means a non-Indian company that announced it is launching or expanding in India. If you find none, return {"startups":[]}.`;
   const input = `Find companies that raised funding in the last 6 months. Focus area: ${SECTORS[idx]}.${knownNames.length ? ` Skip these names, we already have them: ${knownNames.join(", ")}.` : ""}`;
 
@@ -59,7 +59,7 @@ Return up to 8 companies. "indian" means headquartered in India. "foreign_enteri
       skipped += 1;
       const reason = !name ? "no name" : !domain ? "no website" : !dateOk ? "date outside last 6 months" : !srcOk ? "news link not opened by search" : "already have it";
       why[reason] = (why[reason] ?? 0) + 1;
-      if (sample.length < 2) sample.push({ name, date, src });
+      if (sample.length < 3) sample.push({ name, website: s.website ?? null, date, src });
       continue;
     }
     seen.add(domain);
