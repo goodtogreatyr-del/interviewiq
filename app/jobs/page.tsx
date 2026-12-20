@@ -3,7 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Briefcase, ExternalLink, Flame, MapPin } from "lucide-react";
 import { categorize } from "@/lib/jobs/mappers";
-import { PRESETS, cleanKeyword, presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
+import { PRESETS, cleanKeyword, parseCity, presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
+import { looksForeign } from "@/lib/jobs/mappers";
 import HotPanel, { type HotChip } from "./hot-panel";
 import { createClient } from "@/lib/supabase/server";
 import JobActions from "./job-actions";
@@ -75,13 +76,17 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const hk = presetByKey(one(sp.hk)) ? one(sp.hk) : "";
   const hq = !hk ? cleanKeyword(one(sp.hq)) : "";
   const page = Math.max(1, Math.floor(Number(one(sp.page)) || 1));
+  const parsedCity = parseCity(city);
+  const cityOk = parsedCity && !("error" in parsedCity) ? parsedCity : null;
+  const cityError = parsedCity && "error" in parsedCity ? parsedCity.error : null;
+  const cityLike = cityOk?.name ?? city; // "Bengaluru" is stored as "Bangalore"
 
   type JobRow = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   // filters shared by both lists
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const common = (qb: any) => {
     if (q) qb = qb.or(`title.ilike.%${q}%,company.ilike.%${q}%,matched_keyword.ilike.%${q}%`);
-    if (city) qb = qb.ilike("city", `%${city}%`);
+    if (cityLike && !cityError) qb = qb.ilike("city", `%${cityLike}%`);
     if (exp !== null) qb = qb.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
     if (days) qb = qb.gte("first_seen", new Date(Date.now() - days * 86400000).toISOString());
     if (minSalary !== null) qb = qb.gte("salary_max", minSalary);
@@ -105,13 +110,15 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   if (type === "hot") {
     const { data: rows } = await supabase.from("hot_searches").select("query_key, label, status, fetched_at, post_count");
     hotRows = (rows ?? []) as HotRow[];
-    if (hk) active = resolvePreset(presetByKey(hk)!);
-    else if (hq) { const r = resolveCustom(hq, hotRows); if (!("error" in r)) active = r; }
+    if (hk) active = resolvePreset(presetByKey(hk)!, cityOk);
+    else if (hq) { const r = resolveCustom(hq, hotRows, cityOk); if (!("error" in r)) active = r; }
 
     let ids: string[] | null = null;
     if (active) {
-      const { data: links } = await supabase.from("hot_search_results").select("job_id").eq("query_key", active.key).limit(500);
-      ids = (links ?? []).map((l) => l.job_id as string);
+      // the domain's India-wide posts (the city filter below narrows them) plus the city's own search, if there is one
+      const keys = [...new Set([active.key, active.key.split("@")[0]])];
+      const { data: links } = await supabase.from("hot_search_results").select("job_id").in("query_key", keys).limit(1000);
+      ids = [...new Set((links ?? []).map((l) => l.job_id as string))];
     }
     if (ids !== null && ids.length === 0) {
       jobs = [];
@@ -119,7 +126,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       let hotQuery = common(supabase.from("jobs").select("*").eq("portal", "linkedin_post"));
       if (ids) hotQuery = hotQuery.in("id", ids);
       const { data } = await hotQuery.order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false }).limit(200);
-      jobs = ((data ?? []) as JobRow[]).filter((j) => !category || fieldOf(j) === category);
+      // India only: posts that name a foreign place and nothing Indian are hidden (older saved posts included)
+      jobs = ((data ?? []) as JobRow[]).filter((j) => (!category || fieldOf(j) === category) && !looksForeign(String(j.description ?? "") + " " + String(j.city ?? "")));
     }
     jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)));
     count = jobs.length;
@@ -131,7 +139,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       : query.order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false });
     const from = (page - 1) * PAGE_SIZE;
     const res = await query.range(from, from + PAGE_SIZE - 1);
-    jobs = (res.data ?? []) as JobRow[];
+    jobs = ((res.data ?? []) as JobRow[]).filter((j) => !looksForeign(String(j.city ?? "")));
     count = res.count ?? 0;
   }
 
@@ -176,7 +184,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             activeHk={hk || null}
             activeHq={hq || null}
             activeLabel={active?.label ?? null}
-            fetchedAt={hotRows.find((h) => h.query_key === active?.key)?.fetched_at ?? null}
+            activeCity={cityOk?.name ?? null}
+            cityError={cityError}
+            fetchedAt={(hotRows.find((h) => h.query_key === active?.key) ?? hotRows.find((h) => h.query_key === active?.key.split("@")[0]))?.fetched_at ?? null}
             leader={["college_admin", "placement_head"].includes(info.role ?? "")}
           />
         )}
@@ -186,7 +196,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           {type === "hot" && hk && <input type="hidden" name="hk" value={hk} />}
           {type === "hot" && hq && <input type="hidden" name="hq" value={hq} />}
           <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Role, skill or company<input name="q" defaultValue={q} placeholder="e.g. marketing analyst" className={field} /></label>
-          <label className="text-xs font-semibold text-slate-600">City<input name="city" defaultValue={city} placeholder="e.g. Delhi" className={field} /></label>
+          <label className="text-xs font-semibold text-slate-600">City<input name="city" defaultValue={city} placeholder="Any city in India, e.g. Pune" className={field} /></label>
           <label className="text-xs font-semibold text-slate-600">Your experience (years)<input name="exp" type="number" min={0} max={40} step={0.5} defaultValue={exp ?? ""} placeholder="0 for fresher" className={field} /></label>
           <label className="text-xs font-semibold text-slate-600">Field
             <select name="category" defaultValue={category} className={field}><option value="">All</option>{CATEGORIES.map((c) => <option key={c} value={c}>{c === "it" ? "IT" : c === "hr" ? "HR" : c[0].toUpperCase() + c.slice(1)}</option>)}</select>

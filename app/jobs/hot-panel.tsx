@@ -14,8 +14,8 @@ const ago = (iso: string | null) => {
   return m < 2 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 
-export default function HotPanel({ chips, activeHk, activeHq, activeLabel, fetchedAt, leader }: {
-  chips: HotChip[]; activeHk: string | null; activeHq: string | null; activeLabel: string | null; fetchedAt: string | null; leader: boolean;
+export default function HotPanel({ chips, activeHk, activeHq, activeCity, cityError, activeLabel, fetchedAt, leader }: {
+  chips: HotChip[]; activeHk: string | null; activeHq: string | null; activeCity: string | null; cityError: string | null; activeLabel: string | null; fetchedAt: string | null; leader: boolean;
 }) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("idle");
@@ -43,7 +43,7 @@ export default function HotPanel({ chips, activeHk, activeHq, activeLabel, fetch
 
   // when a field or typed keyword is open, make sure its posts are up to date (the server decides: saved or fetch)
   useEffect(() => {
-    const sig = activeHk ? `hk:${activeHk}` : activeHq ? `hq:${activeHq}` : null;
+    const sig = activeHk ? `hk:${activeHk}|${activeCity ?? ""}` : activeHq ? `hq:${activeHq}|${activeCity ?? ""}` : null;
     if (!sig) { setPhase("idle"); setNote(null); started.current = null; return; }
     if (started.current === sig) return;
     started.current = sig;
@@ -51,7 +51,7 @@ export default function HotPanel({ chips, activeHk, activeHq, activeLabel, fetch
     const isCurrent = () => current && started.current === sig;
     (async () => {
       setPhase("checking"); setNote(null);
-      const { ok, data } = await post(activeHk ? { hk: activeHk } : { hq: activeHq });
+      const { ok, data } = await post(activeHk ? { hk: activeHk, city: activeCity } : { hq: activeHq, city: activeCity });
       if (!isCurrent()) return;
       if (!ok) { setPhase("error"); setNote(String(data.error ?? "Something went wrong.")); return; }
       if (data.reusedFrom && data.reusedFrom !== activeLabel) setNote(`Your search is covered by “${data.reusedFrom}”, so saved posts are shown.`);
@@ -68,7 +68,7 @@ export default function HotPanel({ chips, activeHk, activeHq, activeLabel, fetch
       }
     })();
     return () => { current = false; };
-  }, [activeHk, activeHq, activeLabel, post, poll, router]);
+  }, [activeHk, activeHq, activeCity, activeLabel, post, poll, router]);
 
   async function warmAll() {
     if (!window.confirm(`Fetch fresh posts for all ${chips.length} fields now? Fields saved in the last day are skipped, only the rest are fetched.`)) return;
@@ -110,23 +110,25 @@ export default function HotPanel({ chips, activeHk, activeHq, activeLabel, fetch
   return (
     <section className="mt-4 rounded-2xl border border-orange-200 bg-white p-4 shadow-soft">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><Flame size={16} className="text-orange-500" /> What are you hiring for? Pick a field</div>
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><Flame size={16} className="text-orange-500" /> Which domain are you looking for a job in?</div>
         {leader && <button onClick={() => void warmAll()} disabled={warm !== null && !warm.startsWith("Done")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-60"><RefreshCw size={12} /> {warm ?? "Refresh all fields"}</button>}
       </div>
       <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-        <Link href="/jobs?type=hot" className={`rounded-full border px-3 py-1.5 ${!activeHk && !activeHq ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-600"}`}>All hot posts</Link>
+        <Link href={`/jobs?type=hot${activeCity ? `&city=${encodeURIComponent(activeCity)}` : ""}`} className={`rounded-full border px-3 py-1.5 ${!activeHk && !activeHq ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-600"}`}>All hot posts</Link>
         {chips.map((c) => (
-          <Link key={c.key} href={`/jobs?type=hot&hk=${c.key}`} className={`rounded-full border px-3 py-1.5 ${activeHk === c.key ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-700 hover:border-orange-300"}`}>
+          <Link key={c.key} href={`/jobs?type=hot&hk=${c.key}${activeCity ? `&city=${encodeURIComponent(activeCity)}` : ""}`} className={`rounded-full border px-3 py-1.5 ${activeHk === c.key ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-700 hover:border-orange-300"}`}>
             {c.label}{c.count > 0 && <span className={`ml-1 ${activeHk === c.key ? "opacity-80" : "text-slate-400"}`}>{c.count}</span>}
             {c.state === "fresh" && <span title="Saved recently" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 align-middle" />}
           </Link>))}
         <button type="button" onClick={() => setOther((v) => !v)} className={`rounded-full border px-3 py-1.5 ${other || activeHq ? "border-orange-500 bg-orange-500 text-white" : "border-dashed border-slate-400 text-slate-700"}`}>Other…</button>
       </div>
       {(other || activeHq) && (
-        <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); const v = custom.trim(); if (v.length >= 2) router.push(`/jobs?type=hot&hq=${encodeURIComponent(v)}`); }}>
-          <input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={40} placeholder="Type a role or field, e.g. customer success" className="min-w-[14rem] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" />
+        <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); const v = custom.trim(); if (v.length >= 2) router.push(`/jobs?type=hot&hq=${encodeURIComponent(v)}${activeCity ? `&city=${encodeURIComponent(activeCity)}` : ""}`); }}>
+          <input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={40} placeholder="Type another domain, e.g. customer success" className="min-w-[14rem] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" />
           <button className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white"><Search size={14} /> Search posts</button>
         </form>)}
+      <p className="mt-3 text-[11px] font-medium text-slate-500">Jobs are from India only. {activeCity ? <>Showing <b>{activeCity}</b>. Clear the City box below to see all of India.</> : "Pick a domain, then type a city below to narrow it down."}</p>
+      {cityError && <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{cityError}</div>}
       {banner && (
         <div className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${tone[banner.tone]}`}>
           {"spin" in banner && banner.spin && <Loader2 size={14} className="mt-0.5 shrink-0 animate-spin" />}
