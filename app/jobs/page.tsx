@@ -84,8 +84,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     return qb;
   };
   const [regCount, hotCount] = await Promise.all([
-    common(supabase.from("jobs").select("id", { count: "exact", head: true }).in("portal", REGULAR_PORTALS)),
-    common(supabase.from("jobs").select("id", { count: "exact", head: true }).eq("portal", "linkedin_post")),
+    supabase.from("jobs").select("id", { count: "exact", head: true }).in("portal", REGULAR_PORTALS),
+    supabase.from("jobs").select("id", { count: "exact", head: true }).eq("portal", "linkedin_post"),
   ]);
 
   let jobs: JobRow[] = [];
@@ -120,6 +120,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const byJob = new Map((actions ?? []).map((a) => [a.job_id, a]));
 
   const total = count;
+  const hasFilters = Boolean(q || city || category || portal || exp !== null || days || minSalary !== null);
+  const tabTotal = type === "hot" ? hotCount.count ?? 0 : regCount.count ?? 0;
   const pages = type === "hot" ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", q, city, category, portal, exp: exp ?? "", days: days ?? "", salary: minSalary ?? "", sort })) {
@@ -171,7 +173,14 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           </div>
         </form>
 
-        <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? "No hot hiring posts match yet." : "No jobs match yet.") : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} found`}</p>
+        {total === 0 && hasFilters && tabTotal > 0 ? (
+          <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            Nothing matches these filters, but this tab has <b>{tabTotal}</b> {type === "hot" ? "hiring post" : "job"}{tabTotal === 1 ? "" : "s"} without them. Try a broader role, remove the city or choose a longer “Posted” period.
+            <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="ml-2 font-bold text-indigo-700 underline">Clear filters and show all</Link>
+          </div>
+        ) : (
+          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? "No hot hiring posts yet." : "No jobs yet.") : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} found`}</p>
+        )}
 
         <ul className="mt-3 space-y-3">
           {(jobs ?? []).map((job, idx) => {
