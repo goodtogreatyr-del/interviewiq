@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import HuntPosts, { type HuntPost, type HuntRun, type PlatformSettings } from "./hunt-posts";
-import HuntStartups, { type Startup } from "./hunt-startups";
+import HuntStartups, { type Hirer, type Startup } from "./hunt-startups";
 import { BadgeCheck, Download, ExternalLink, KeyRound, Linkedin, Loader2, Mail, Phone, Search, Sparkles } from "lucide-react";
 
 export type SavedContact = {
@@ -25,7 +25,7 @@ const csv = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-semibold transition ${on ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white text-slate-600 hover:border-indigo-300"}`;
 const input = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500";
 
-export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, posts, startups, isOwner, platform, runs }: { isLeader: boolean; hasKey: boolean; keyHint: string | null; initialSaved: SavedContact[]; posts: HuntPost[]; startups: Startup[]; isOwner: boolean; platform: PlatformSettings | null; runs: HuntRun[] }) {
+export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, posts, startups, hirers, isOwner, platform, runs }: { isLeader: boolean; hasKey: boolean; keyHint: string | null; initialSaved: SavedContact[]; posts: HuntPost[]; startups: Startup[]; hirers: Hirer[]; isOwner: boolean; platform: PlatformSettings | null; runs: HuntRun[] }) {
   const router = useRouter();
   const [tab, setTab] = useState<"find" | "saved" | "settings" | "posts" | "startups">(hasKey ? "find" : isLeader ? "settings" : "find");
   const [saved, setSaved] = useState(initialSaved);
@@ -74,6 +74,12 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
   function findContactsAt(d: string) {
     setTitles("Founder, Co-Founder, CEO, CHRO, HR Head, Talent Acquisition Head");
     setSeniorities([]); setSizes([]); setHiring(""); setKeywords(""); setDomain(d);
+    setTab("find"); setPeople([]); setAutoRun((n) => n + 1);
+  }
+
+  function findHrAt(company: string) {
+    setTitles("CHRO, HR Head, Talent Acquisition Head, HR Manager, Campus Hiring");
+    setSeniorities([]); setSizes([]); setHiring(""); setDomain(""); setKeywords(company);
     setTab("find"); setPeople([]); setAutoRun((n) => n + 1);
   }
 
@@ -161,7 +167,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
   const [open, setOpen] = useState<string | null>(null);
   const savedWithAi = useMemo(() => saved.some((s) => s.ai_score !== null), [saved]);
 
-  const tabs: Array<[typeof tab, string]> = [["find", "Find HR contacts"], ["saved", `Saved contacts (${saved.length})`], ["posts", "Hiring posts"], ["startups", "Funded startups"], ...(isLeader ? ([["settings", "Settings"]] as Array<[typeof tab, string]>) : [])];
+  const tabs: Array<[typeof tab, string]> = [["find", "Find HR contacts"], ["saved", `Saved contacts (${saved.length})`], ["posts", "Hiring posts"], ["startups", "Companies to approach"], ...(isLeader ? ([["settings", "Settings"]] as Array<[typeof tab, string]>) : [])];
 
   return (
     <div className="mt-6">
@@ -288,7 +294,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
       )}
 
       {tab === "posts" && <HuntPosts posts={posts} isOwner={isOwner} settings={platform} runs={runs} />}
-      {tab === "startups" && <HuntStartups startups={startups} isOwner={isOwner} onFindContacts={findContactsAt} />}
+      {tab === "startups" && <HuntStartups startups={startups} posts={posts} hirers={hirers} isOwner={isOwner} onFindContacts={findContactsAt} onFindHr={findHrAt} />}
 
       {tab === "settings" && isLeader && (
         <div className="mt-5 max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-soft">
