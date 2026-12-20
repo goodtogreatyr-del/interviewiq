@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { apifyConfigured, getItems, getRun, startRun } from "@/lib/jobs/apify";
 import { mapRow, type CleanJob } from "@/lib/jobs/mappers";
-import { presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
+import { parseCity, presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -22,22 +22,43 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Sign in first" }, { status: 401 });
-  const body = (await request.json().catch(() => ({}))) as { hk?: string; hq?: string; runId?: string };
+  const body = (await request.json().catch(() => ({}))) as { hk?: string; hq?: string; city?: string; runId?: string };
 
   try {
     if (body.runId) return NextResponse.json(await check(supabase, body.runId));
 
+    const pc = parseCity(body.city);
+    if (pc && "error" in pc) return NextResponse.json({ error: pc.error }, { status: 400 });
+    const city = pc;
     let resolved: Resolved | null = null;
     if (body.hk) {
       const preset = presetByKey(String(body.hk));
-      if (preset) resolved = resolvePreset(preset);
+      if (preset) resolved = resolvePreset(preset, city);
     } else if (body.hq) {
       const { data: existing } = await supabase.from("hot_searches").select("query_key, label");
-      const r = resolveCustom(String(body.hq), (existing ?? []) as Array<{ query_key: string; label: string }>);
+      const r = resolveCustom(String(body.hq), (existing ?? []) as Array<{ query_key: string; label: string }>, city);
       if ("error" in r) return NextResponse.json({ error: r.error }, { status: 400 });
       resolved = r;
     }
     if (!resolved) return NextResponse.json({ error: "Pick a field or type a keyword." }, { status: 400 });
+
+    // A city search is only paid for when the domain's saved India-wide posts do not already cover that city.
+    if (city) {
+      const baseKey = resolved.key.split("@")[0];
+      const { data: base } = await supabase.from("hot_searches").select("fetched_at, status").eq("query_key", baseKey).maybeSingle();
+      const { data: links } = base ? await supabase.from("hot_search_results").select("job_id").eq("query_key", baseKey).limit(500) : { data: [] };
+      const ids = (links ?? []).map((l) => l.job_id as string);
+      let covered = 0;
+      if (ids.length > 0) {
+        const { count } = await supabase.from("jobs").select("id", { count: "exact", head: true }).in("id", ids).ilike("city", `%${city.name}%`);
+        covered = count ?? 0;
+      }
+      const { data: own } = await supabase.from("hot_searches").select("status").eq("query_key", resolved.key).maybeSingle();
+      const fresh = base?.fetched_at && Date.now() - new Date(base.fetched_at).getTime() < 24 * 3600e3;
+      if (!own && fresh && covered >= 3) {
+        return NextResponse.json({ key: resolved.key, label: resolved.label, reusedFrom: null, state: "cached", fetched_at: base?.fetched_at ?? null, covered });
+      }
+    }
 
     const { data, error } = await supabase.rpc("hot_request", { p_key: resolved.key, p_label: resolved.label, p_query: resolved.query, p_terms: resolved.terms });
     if (error) return NextResponse.json({ error: error.message.slice(0, 160) }, { status: 400 });
@@ -98,7 +119,8 @@ async function check(supabase: Awaited<ReturnType<typeof createClient>>, runId: 
   const jobs: CleanJob[] = [];
   let rejected = 0;
   for (const row of raw) {
-    const mapped = mapRow(row, { kind: "linkedin_posts", keyword: run.label, city: ctx?.city ?? null, fieldMap: run.field_map, terms: ctx?.terms ?? null });
+    const requireCity = run.key.includes("@") ? (run.label.split(" · ")[1] ?? null) : null;
+    const mapped = mapRow(row, { kind: "linkedin_posts", keyword: run.label.split(" · ")[0], requireCity, city: ctx?.city ?? null, fieldMap: run.field_map, terms: ctx?.terms ?? null });
     if (mapped.job) jobs.push(mapped.job); else rejected += 1;
   }
   const done = await supabase.rpc("hot_finish", { p_run: runId, p_jobs: jobs, p_fetched: raw.length, p_rejected: rejected });
