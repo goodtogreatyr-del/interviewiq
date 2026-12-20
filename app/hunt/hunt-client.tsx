@@ -45,6 +45,8 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [wantEmail, setWantEmail] = useState(true);
@@ -60,8 +62,10 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
         body: JSON.stringify({ titles: csv(titles), seniorities, sizes, locations: csv(locations), hiringFor: csv(hiring), keywords, domains: domain ? [domain] : [], page: p }),
       });
       const data = await res.json();
+      setSearched(true);
       if (!res.ok) { setError(data.error ?? "Search failed."); setPeople([]); return; }
       setPeople(data.people); setTotal(data.total); setPage(p); setPicked(new Set());
+      setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
     } catch { setError("Network problem. Please try again."); } finally { setSearching(false); }
   }
 
@@ -167,7 +171,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
         ))}
       </div>
 
-      {error && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+      {error && tab !== "find" && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {note && <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{note}</div>}
 
       {tab === "find" && (
@@ -197,12 +201,16 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
                 <div className="mt-4"><div className="text-xs font-semibold text-slate-600">Company size (employees)</div>
                   <div className="mt-2 flex flex-wrap gap-2">{SIZES.map(([v, l]) => <button key={v} type="button" className={chip(sizes.includes(v))} onClick={() => setSizes((c) => (c.includes(v) ? c.filter((x) => x !== v) : [...c, v]))}>{l}</button>)}</div></div>
                 <button onClick={() => void search(1)} disabled={searching} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-60">
-                  {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Search (free)
+                  {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} {searching ? "Searching…" : "Search (free)"}
                 </button>
+                {error && <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+                {searched && !searching && !error && people.length === 0 && (
+                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">No people matched these filters. Try fewer filters, for example remove Keywords, or use “India” instead of one city.</div>
+                )}
               </div>
 
               {people.length > 0 && (
-                <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
+                <div ref={resultsRef} className="scroll-mt-4 rounded-2xl border border-slate-200 bg-white shadow-soft">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 text-sm">
                     <div><b>{total.toLocaleString("en-IN")}</b> people match. Showing page {page}.</div>
                     <div className="flex gap-2">
@@ -235,6 +243,8 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
                         <label className="flex items-center gap-2"><input type="checkbox" checked={wantEmail} onChange={(e) => setWantEmail(e.target.checked)} /> Email + LinkedIn link ({COST_EMAIL} credit each)</label>
                         <label className="flex items-center gap-2"><input type="checkbox" checked={wantPhone} onChange={(e) => setWantPhone(e.target.checked)} /> Mobile phone (+{COST_PHONE} credits each)</label>
                       </div>
+                      {error && <div className="mt-1 text-xs font-semibold text-red-600">{error}</div>}
+                      {note && <div className="mt-1 text-xs font-semibold text-emerald-700">{note}</div>}
                       <div className={`mt-1 text-xs ${nothingTicked ? "font-bold text-red-600" : "text-slate-500"}`}>
                         {nothingTicked ? "Tick at least one option." : chosen.length === 0 ? "Tick the people you want, then reveal." : `${chosen.length} selected → up to ${estimate} Apollo credits.`}
                       </div>
