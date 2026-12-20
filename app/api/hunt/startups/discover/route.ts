@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ownerContext } from "@/lib/hunt/owner";
-import { domainOf, normUrl, parseJsonBlock, webAsk } from "@/lib/hunt/websearch";
+import { domainOf, normUrl, pageMentions, parseJsonBlock, webAsk } from "@/lib/hunt/websearch";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -34,6 +34,14 @@ Return up to 8 companies. "indian" means headquartered in India. "foreign_enteri
   const parsed = parseJsonBlock<{ startups?: Found[] }>(answer.text);
   if (!parsed) return NextResponse.json({ error: "The research step did not return a usable list. Try again." }, { status: 502 });
 
+  // Links the search tool did not report get a second check: the page must load and mention the company.
+  const recheck = new Map<string, boolean>();
+  await Promise.all((parsed.startups ?? []).map(async (s) => {
+    const src = (s.source_url ?? "").trim();
+    const name = (s.name ?? "").trim();
+    if (/^https?:\/\//i.test(src) && name && !answer.cited.has(normUrl(src))) recheck.set(src, await pageMentions(src, name));
+  }));
+
   const rows: Array<Record<string, unknown>> = [];
   let skipped = 0;
   const why: Record<string, number> = {};
@@ -45,8 +53,8 @@ Return up to 8 companies. "indian" means headquartered in India. "foreign_enteri
     const date = (s.date ?? "").trim();
     const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= iso(cutoff) && date <= iso(today);
     const src = (s.source_url ?? "").trim();
-    // the article must be one the search actually opened, otherwise it may be invented
-    const srcOk = /^https?:\/\//i.test(src) && answer.cited.has(normUrl(src));
+    // the article must be one the search actually read, or a page that loads and names the company; otherwise it may be invented
+    const srcOk = /^https?:\/\//i.test(src) && (answer.cited.has(normUrl(src)) || recheck.get(src) === true);
     if (!name || !domain || !dateOk || !srcOk || knownDomains.has(domain) || seen.has(domain)) {
       skipped += 1;
       const reason = !name ? "no name" : !domain ? "no website" : !dateOk ? "date outside last 6 months" : !srcOk ? "news link not opened by search" : "already have it";
