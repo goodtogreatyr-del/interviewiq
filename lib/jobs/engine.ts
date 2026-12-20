@@ -99,11 +99,11 @@ export async function tick(secret: string, opts: { plan: boolean }): Promise<Tic
       const info = await getRun(run.apify_run_id!);
       if (info.status === "SUCCEEDED") {
         const raw = await getItems(info.defaultDatasetId, Math.min(2000, (run.max_items ?? 200) + 50));
-        const ctx = (run.input as { _ctx?: { city?: string; keyword?: string } } | null)?._ctx;
+        const ctx = (run.input as { _ctx?: { city?: string; keyword?: string; terms?: string[] } } | null)?._ctx;
         const jobs: CleanJob[] = [];
         let rejected = 0;
         for (const row of raw) {
-          const mapped = mapRow(row, { kind: run.kind, keyword: run.keyword, city: ctx?.city ?? null, fieldMap: run.field_map });
+          const mapped = mapRow(row, { kind: run.kind, keyword: run.keyword, city: ctx?.city ?? null, fieldMap: run.field_map, terms: ctx?.terms ?? null });
           if (mapped.job) jobs.push(mapped.job);
           else rejected += 1;
         }

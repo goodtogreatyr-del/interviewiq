@@ -22,7 +22,7 @@ export type CleanJob = {
   raw: Record<string, unknown>;
 };
 
-export type MapContext = { kind: string; keyword: string | null; city: string | null; fieldMap?: Record<string, unknown> | null };
+export type MapContext = { kind: string; keyword: string | null; city: string | null; fieldMap?: Record<string, unknown> | null; terms?: string[] | null };
 export type MapResult = { job: CleanJob | null; reason?: string };
 
 const KEYS = {
@@ -224,6 +224,19 @@ function titleFromPost(text: string, keyword: string | null): string {
   const clean = text.replace(/#/g, "").replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}]/gu, "").replace(/\s+/g, " ").trim();
   if (keyword) {
     const escaped = keyword.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+    if (!/\s/.test(keyword.trim())) {
+      // one-word role ("marketing", "analytics"): add the neighbouring words so the title reads like a role
+      const words = clean.split(" ");
+      const at = words.findIndex((w) => w.toLowerCase().replace(/[^a-z0-9+&]/g, "") === keyword.trim().toLowerCase());
+      if (at >= 0) {
+        const bad = new Set(["hiring", "for", "a", "an", "the", "we", "are", "is", "looking", "need", "needs", "urgent", "opening", "openings", "vacancy", "vacancies", "role", "position", "of", "in", "at", "to", "with", "and", "or", "immediate", "apply", "now", "our", "team", "new", "about", "join", "as", "hot", "on", "from", "into"]);
+        const ok = (w: string | undefined) => !!w && /^[A-Za-z&/+-]{2,20}[,.:;]?$/.test(w) && !bad.has(w.toLowerCase().replace(/[^a-z]/g, ""));
+        const before = ok(words[at - 1]) ? words[at - 1] : "";
+        const after: string[] = [];
+        for (let i = at + 1; i < words.length && after.length < 2 && ok(words[i]); i += 1) { after.push(words[i]); if (/[,.:;]$/.test(words[i])) break; }
+        return [before, words[at], ...after].filter(Boolean).join(" ").replace(/[,.:;]+$/g, "").slice(0, 140);
+      }
+    }
     const m = new RegExp(`(${escaped})(\\s*\\([^)]{1,40}\\))?`, "i").exec(clean);
     if (m) return m[0].trim().slice(0, 140);
   }
@@ -242,8 +255,11 @@ export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult
     const post = description ?? "";
     if (SEEKER_SIGNAL.test(post)) return { job: null, reason: "job seeker post" };
     if (!HIRING_SIGNAL.test(post)) return { job: null, reason: "not a hiring post" };
-    if (!postMentionsRole(post, ctx.keyword)) return { job: null, reason: "other role" };
-    title = titleFromPost(post, ctx.keyword);
+    // a preset search has several role words; the post must mention at least one of them
+    const roleWords = ctx.terms && ctx.terms.length > 0 ? ctx.terms : ctx.keyword ? [ctx.keyword] : [];
+    const hit = roleWords.length === 0 ? null : roleWords.find((t) => postMentionsRole(post, t)) ?? null;
+    if (roleWords.length > 0 && !hit) return { job: null, reason: "other role" };
+    title = titleFromPost(post, hit ?? ctx.keyword);
     postCity = cityFromText(post);
     if (!company) company = flatText(getPath(row, "author.name")) || flatText(getPath(row, "author.info"));
   }
