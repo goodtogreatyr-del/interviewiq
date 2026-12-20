@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Briefcase, Building2, ExternalLink, Flame, Loader2, Search, Sparkles } from "lucide-react";
 import type { HuntPost } from "./hunt-posts";
+import { KIND_LABEL, KIND_RANK, roleKind, type RoleKind } from "@/lib/hunt/roles";
 
 export type Startup = {
   id: string; name: string; domain: string; website: string | null; sector: string | null; hq: string | null; india_angle: string;
@@ -11,7 +12,7 @@ export type Startup = {
   careers_url: string | null; jobs: Array<{ title: string; location: string; url: string }>; jobs_status: string; jobs_checked_at: string | null;
   signal: string; signal_note: string | null; created_at: string;
 };
-export type Hirer = { name: string; count: number; titles: string[]; cities: string[]; portals: string[]; link: string };
+export type Hirer = { name: string; count: number; mgmt: number; tech: number; titles: string[]; cities: string[]; portals: string[]; link: string };
 
 const SIGNAL_LABEL: Record<string, string> = { funding: "Funding", india_office: "New India office / GCC", bulk_hiring: "Bulk hiring", campus_drive: "Campus / fresher drive" };
 const STEPS: Array<{ label: string; body: Record<string, unknown> }> = [
@@ -22,11 +23,17 @@ const norm = (n: string) => n.toLowerCase().replace(/\(.*?\)/g, " ").replace(/\b
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 
+function KindTag({ kind }: { kind: RoleKind }) {
+  const cls = kind === "mgmt" ? "bg-emerald-50 text-emerald-700" : kind === "tech" ? "bg-slate-100 text-slate-600" : "bg-amber-50 text-amber-700";
+  return <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${cls}`}>{KIND_LABEL[kind]}</span>;
+}
+
 export default function HuntStartups({ startups, posts, hirers, isOwner, onFindContacts, onFindHr }: { startups: Startup[]; posts: HuntPost[]; hirers: Hirer[]; isOwner: boolean; onFindContacts: (domain: string) => void; onFindHr: (company: string) => void }) {
   const router = useRouter();
   const [angle, setAngle] = useState<"all" | "indian" | "foreign_entering_india">("all");
   const [kind, setKind] = useState<"all" | "hot" | "funding" | "india_office" | "bulk_hiring" | "campus_drive" | "hirers">("all");
   const [minOpenings, setMinOpenings] = useState(2);
+  const [sort, setSort] = useState<"mgmt" | "new">("mgmt");
   const [jobsOnly, setJobsOnly] = useState(false);
   const [q, setQ] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -51,11 +58,17 @@ export default function HuntStartups({ startups, posts, hirers, isOwner, onFindC
     return out;
   }, [startups, posts, hirers]);
 
+  // 0 = has management roles, 1 = no role info yet, 2 = only tech/other roles listed
+  const startupRank = (s: Startup) => {
+    if (s.jobs_status !== "found" || s.jobs.length === 0) return 1;
+    const kinds = s.jobs.map((j) => roleKind(j.title));
+    return kinds.includes("mgmt") ? 0 : kinds.includes("other") ? 1 : 2;
+  };
   const shown = useMemo(() => startups.filter((s) =>
     (kind === "all" || (kind === "hot" ? hot.has(s.id) : s.signal === kind)) &&
     (angle === "all" || s.india_angle === angle) && (!jobsOnly || s.jobs_status === "found") &&
-    (!q || `${s.name} ${s.sector} ${s.blurb} ${s.signal_note}`.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => Number(hot.has(b.id)) - Number(hot.has(a.id))), [startups, angle, jobsOnly, q, kind, hot]);
-  const shownHirers = useMemo(() => hirers.filter((h) => h.count >= minOpenings && (!q || h.name.toLowerCase().includes(q.toLowerCase()))), [hirers, minOpenings, q]);
+    (!q || `${s.name} ${s.sector} ${s.blurb} ${s.signal_note}`.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (sort === "mgmt" ? startupRank(a) - startupRank(b) : 0) || Number(hot.has(b.id)) - Number(hot.has(a.id))), [startups, angle, jobsOnly, q, kind, hot, sort]);
+  const shownHirers = useMemo(() => hirers.filter((h) => h.count >= minOpenings && (!q || h.name.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (sort === "mgmt" ? b.mgmt - a.mgmt || a.tech - b.tech : 0) || b.count - a.count), [hirers, minOpenings, q, sort]);
   const showHirers = kind === "all" || kind === "hirers";
   const showStartups = (kind as string) !== "hirers";
   const lastAdded = useMemo(() => startups.reduce<string | null>((m, s) => (!m || s.created_at > m ? s.created_at : m), null), [startups]);
@@ -125,6 +138,7 @@ export default function HuntStartups({ startups, posts, hirers, isOwner, onFindC
             {showHirers && kind !== "all" && (
               <select value={minOpenings} onChange={(e) => setMinOpenings(Number(e.target.value))} className="rounded-lg border border-slate-300 px-2 py-1 text-xs">{[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>{n}+ openings</option>)}</select>)}
           </div>
+          <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold"><option value="mgmt">Sort: Management roles first</option><option value="new">Sort: Newest first</option></select>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search companies" className="w-48 rounded-lg border border-slate-300 px-3 py-1.5 text-xs" />
         </div>
         {shown.length === 0 && (!showHirers || shownHirers.length === 0) ? (
@@ -136,7 +150,9 @@ export default function HuntStartups({ startups, posts, hirers, isOwner, onFindC
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2"><span className="text-base font-bold text-slate-900">{h.name}</span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700"><Briefcase size={11} /> {h.count} fresher opening{h.count === 1 ? "" : "s"} on job boards</span></div>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700"><Briefcase size={11} /> {h.count} fresher opening{h.count === 1 ? "" : "s"} on job boards</span>
+                      {h.mgmt > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">{h.mgmt} management</span>}
+                      {h.tech > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{h.tech} tech</span>}</div>
                     <div className="mt-1 text-sm text-slate-600">{h.titles.join(" · ")}</div>
                     <div className="mt-0.5 text-xs text-slate-500">{[h.cities.join(", "), h.portals.join(", ")].filter(Boolean).join(" · ")}</div>
                     <a href={h.link} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline">See a listing <ExternalLink size={11} /></a>
@@ -167,7 +183,7 @@ export default function HuntStartups({ startups, posts, hirers, isOwner, onFindC
                 <div className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm">
                   {s.jobs_status === "found" ? (
                     <><div className="text-xs font-bold uppercase tracking-wide text-emerald-700">Fresher roles listed ({fmt(s.jobs_checked_at)})</div>
-                      <ul className="mt-1.5 space-y-1">{s.jobs.map((j) => (<li key={j.url + j.title}><a href={j.url} target="_blank" rel="noreferrer" className="font-semibold text-slate-800 hover:underline">{j.title}</a>{j.location && <span className="text-slate-500"> · {j.location}</span>}</li>))}</ul></>
+                      <ul className="mt-1.5 space-y-1">{[...s.jobs].sort((a, b) => KIND_RANK[roleKind(a.title)] - KIND_RANK[roleKind(b.title)]).map((j) => (<li key={j.url + j.title}><KindTag kind={roleKind(j.title)} /><a href={j.url} target="_blank" rel="noreferrer" className="font-semibold text-slate-800 hover:underline">{j.title}</a>{j.location && <span className="text-slate-500"> · {j.location}</span>}</li>))}</ul></>
                   ) : s.jobs_status === "none_listed" ? (
                     <span className="text-slate-600">No fresher roles listed on their careers page. <b>Good moment to contact them about their manpower needs.</b></span>
                   ) : s.jobs_status === "not_found" ? (

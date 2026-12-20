@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import HuntClient, { type SavedContact } from "./hunt-client";
 import type { HuntPost, HuntRun, PlatformSettings } from "./hunt-posts";
 import type { Hirer, Startup } from "./hunt-startups";
+import { KIND_RANK, roleKind } from "@/lib/hunt/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -38,18 +39,23 @@ export default async function HuntPage() {
   ]);
 
   // Companies with fresher-level openings on the job boards (from the Job Search stack data).
-  const byCompany = new Map<string, Hirer>();
+  const byCompany = new Map<string, Hirer & { all: string[] }>();
   for (const j of (jobsRes.data ?? []) as Array<{ company: string; title: string; city: string; portal: string; job_link: string }>) {
     const key = j.company.trim().toLowerCase();
     if (!key) continue;
-    const h = byCompany.get(key) ?? { name: j.company.trim(), count: 0, titles: [], cities: [], portals: [], link: j.job_link };
+    const h = byCompany.get(key) ?? { name: j.company.trim(), count: 0, mgmt: 0, tech: 0, titles: [], cities: [], portals: [], link: j.job_link, all: [] };
     h.count += 1;
-    if (h.titles.length < 3 && !h.titles.includes(j.title)) h.titles.push(j.title);
+    const kind = roleKind(j.title);
+    if (kind === "mgmt") h.mgmt += 1; else if (kind === "tech") h.tech += 1;
+    if (h.all.length < 40 && !h.all.includes(j.title)) h.all.push(j.title);
     if (h.cities.length < 3 && j.city && !h.cities.includes(j.city)) h.cities.push(j.city);
     if (j.portal && !h.portals.includes(j.portal)) h.portals.push(j.portal);
     byCompany.set(key, h);
   }
-  const hirers = [...byCompany.values()].sort((a, b) => b.count - a.count).slice(0, 200);
+  // management-type titles are shown first
+  const hirers: Hirer[] = [...byCompany.values()]
+    .map(({ all, ...h }) => ({ ...h, titles: [...all].sort((a, b) => KIND_RANK[roleKind(a)] - KIND_RANK[roleKind(b)]).slice(0, 3) }))
+    .sort((a, b) => b.count - a.count).slice(0, 200);
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-4 py-8 md:px-10">
