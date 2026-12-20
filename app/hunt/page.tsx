@@ -31,7 +31,7 @@ export default async function HuntPage() {
       .limit(1000),
     supabase.from("colleges").select("name").eq("id", collegeId).maybeSingle(),
     supabase.from("hunt_posts").select("id, post_url, author_name, author_headline, body, tags, posted_at, created_at").order("posted_at", { ascending: false, nullsFirst: false }).limit(300),
-    supabase.from("hunt_startups").select("id, name, domain, website, sector, hq, india_angle, funding_round, funding_amount, funding_date, source_url, blurb, careers_url, jobs, jobs_status, jobs_checked_at, signal, signal_note").order("funding_date", { ascending: false, nullsFirst: false }).limit(300),
+    supabase.from("hunt_startups").select("id, name, domain, website, sector, hq, india_angle, funding_round, funding_amount, funding_date, source_url, blurb, careers_url, jobs, jobs_status, jobs_checked_at, signal, signal_note, created_at").order("funding_date", { ascending: false, nullsFirst: false }).limit(300),
     isOwner ? supabase.from("hunt_platform").select("posts_actor_id, posts_input, posts_queries, posts_max").eq("id", 1).maybeSingle() : Promise.resolve({ data: null }),
     isOwner ? supabase.from("hunt_runs").select("id, query, status, fetched, added, dropped, error, created_at").eq("kind", "posts").order("created_at", { ascending: false }).limit(8) : Promise.resolve({ data: [] }),
     supabase.from("jobs").select("company, title, city, portal, job_link").eq("college_id", collegeId).lte("exp_min", 1).order("last_seen", { ascending: false }).limit(3000),

@@ -9,7 +9,7 @@ export type Startup = {
   id: string; name: string; domain: string; website: string | null; sector: string | null; hq: string | null; india_angle: string;
   funding_round: string | null; funding_amount: string | null; funding_date: string | null; source_url: string; blurb: string | null;
   careers_url: string | null; jobs: Array<{ title: string; location: string; url: string }>; jobs_status: string; jobs_checked_at: string | null;
-  signal: string; signal_note: string | null;
+  signal: string; signal_note: string | null; created_at: string;
 };
 export type Hirer = { name: string; count: number; titles: string[]; cities: string[]; portals: string[]; link: string };
 
@@ -29,6 +29,7 @@ export default function HuntStartups({ startups, posts, hirers, isOwner, onFindC
   const [minOpenings, setMinOpenings] = useState(2);
   const [jobsOnly, setJobsOnly] = useState(false);
   const [q, setQ] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState<null | "discover" | "careers">(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -57,10 +58,12 @@ export default function HuntStartups({ startups, posts, hirers, isOwner, onFindC
   const shownHirers = useMemo(() => hirers.filter((h) => h.count >= minOpenings && (!q || h.name.toLowerCase().includes(q.toLowerCase()))), [hirers, minOpenings, q]);
   const showHirers = kind === "all" || kind === "hirers";
   const showStartups = (kind as string) !== "hirers";
+  const lastAdded = useMemo(() => startups.reduce<string | null>((m, s) => (!m || s.created_at > m ? s.created_at : m), null), [startups]);
+  const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const pending = startups.filter((s) => s.jobs_status === "pending");
 
   async function discover() {
-    setBusy("discover"); setErr(null);
+    setConfirming(false); setBusy("discover"); setErr(null);
     let added = 0;
     try {
       for (let i = 0; i < STEPS.length; i++) {
@@ -93,9 +96,19 @@ export default function HuntStartups({ startups, posts, hirers, isOwner, onFindC
           <div className="text-sm font-bold text-slate-900">Owner controls</div>
           <p className="mt-1 text-xs text-slate-500">Finds companies from the last 6 months that raised money, opened a new India office or GCC, announced bulk hiring, or announced a campus or fresher drive, then reads each careers page for fresher roles. Every company shows the news link it came from. Companies that also appear in a LinkedIn hiring post or have fresher openings on the job boards are marked Hot.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button onClick={() => void discover()} disabled={busy !== null} className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">{busy === "discover" ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Find new companies</button>
+            <button onClick={() => (startups.length > 0 ? setConfirming(true) : void discover())} disabled={busy !== null} className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">{busy === "discover" ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Find new companies</button>
             <button onClick={() => void careers(pending.map((s) => s.id))} disabled={busy !== null || pending.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === "careers" ? <Loader2 size={15} className="animate-spin" /> : <Building2 size={15} />} Check careers pages ({pending.length} waiting)</button>
           </div>
+          {startups.length > 0 && <div className="mt-3 text-xs text-slate-500">{startups.length} companies saved below{lastAdded ? `, last added ${when(lastAdded)}` : ""}. Nothing is searched again unless you press “Find new companies” and confirm.</div>}
+          {confirming && (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <div className="font-bold">You already have {startups.length} companies saved{lastAdded ? ` (last added ${when(lastAdded)})` : ""}.</div>
+              <p className="mt-1 text-xs">Searching again looks for companies that are not in the list yet. It runs 15 steps and takes about 10-12 minutes. Keep this page open while it runs.</p>
+              <div className="mt-3 flex gap-2">
+                <button onClick={() => void discover()} className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white">Yes, search again</button>
+                <button onClick={() => setConfirming(false)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">No, show what we have</button>
+              </div>
+            </div>)}
           {progress && <div className="mt-3 text-sm text-slate-600">{progress}</div>}
           {err && <div className="mt-2 text-sm text-red-600">{err}</div>}
         </div>

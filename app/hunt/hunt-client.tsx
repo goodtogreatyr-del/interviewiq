@@ -294,7 +294,8 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
       )}
 
       {tab === "posts" && <HuntPosts posts={posts} isOwner={isOwner} settings={platform} runs={runs} />}
-      {tab === "startups" && <HuntStartups startups={startups} posts={posts} hirers={hirers} isOwner={isOwner} onFindContacts={findContactsAt} onFindHr={findHrAt} />}
+      {/* kept mounted (only hidden) so a running search and its progress survive switching tabs */}
+      <div className={tab === "startups" ? "" : "hidden"}><HuntStartups startups={startups} posts={posts} hirers={hirers} isOwner={isOwner} onFindContacts={findContactsAt} onFindHr={findHrAt} /></div>
 
       {tab === "settings" && isLeader && (
         <div className="mt-5 max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-soft">
