@@ -36,6 +36,8 @@ Return up to 8 companies. "indian" means headquartered in India. "foreign_enteri
 
   const rows: Array<Record<string, unknown>> = [];
   let skipped = 0;
+  const why: Record<string, number> = {};
+  const sample: unknown[] = [];
   const seen = new Set<string>();
   for (const s of parsed.startups ?? []) {
     const name = (s.name ?? "").trim();
@@ -45,7 +47,13 @@ Return up to 8 companies. "indian" means headquartered in India. "foreign_enteri
     const src = (s.source_url ?? "").trim();
     // the article must be one the search actually opened, otherwise it may be invented
     const srcOk = /^https?:\/\//i.test(src) && answer.cited.has(normUrl(src));
-    if (!name || !domain || !dateOk || !srcOk || knownDomains.has(domain) || seen.has(domain)) { skipped += 1; continue; }
+    if (!name || !domain || !dateOk || !srcOk || knownDomains.has(domain) || seen.has(domain)) {
+      skipped += 1;
+      const reason = !name ? "no name" : !domain ? "no website" : !dateOk ? "date outside last 6 months" : !srcOk ? "news link not opened by search" : "already have it";
+      why[reason] = (why[reason] ?? 0) + 1;
+      if (sample.length < 2) sample.push({ name, date, src });
+      continue;
+    }
     seen.add(domain);
     rows.push({
       name: name.slice(0, 120), domain, website: `https://${domain}`, sector: (s.sector ?? "").slice(0, 80) || null, hq: (s.hq ?? "").slice(0, 80) || null,
@@ -58,5 +66,5 @@ Return up to 8 companies. "indian" means headquartered in India. "foreign_enteri
     const { error } = await ctx.supabase.from("hunt_startups").upsert(rows, { onConflict: "domain", ignoreDuplicates: true });
     if (error) return NextResponse.json({ error: "Found companies but could not save them." }, { status: 500 });
   }
-  return NextResponse.json({ ok: true, added: rows.length, skipped, sector: SECTORS[idx], sectors: SECTORS.length });
+  return NextResponse.json({ ok: true, added: rows.length, skipped, why, citedCount: answer.cited.size, sample, sector: SECTORS[idx], sectors: SECTORS.length });
 }
