@@ -1,6 +1,8 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Briefcase, ExternalLink, MapPin } from "lucide-react";
+import { Briefcase, ExternalLink, Flame, MapPin } from "lucide-react";
+import { categorize } from "@/lib/jobs/mappers";
 import { createClient } from "@/lib/supabase/server";
 import JobActions from "./job-actions";
 
@@ -8,6 +10,10 @@ export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
 const CATEGORIES = ["it", "finance", "marketing", "hr", "sales", "operations", "other"];
+const REGULAR_PORTALS = ["naukri", "linkedin", "iimjobs"];
+// Hot posts are grouped by the field being hired for, in this order.
+const FIELD_ORDER = ["it", "sales", "marketing", "operations", "finance", "hr", "other"];
+const FIELD_LABEL: Record<string, string> = { it: "Tech", sales: "Sales", marketing: "Marketing", operations: "Operations", finance: "Finance", hr: "HR", other: "Other" };
 const PORTALS: Record<string, string> = { naukri: "Naukri", linkedin: "LinkedIn", iimjobs: "iimjobs", linkedin_post: "LinkedIn post" };
 
 type Search = Record<string, string | string[] | undefined>;
@@ -63,21 +69,49 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const days = [1, 3, 7, 14].includes(Number(one(sp.days))) ? Number(one(sp.days)) : null;
   const minSalary = one(sp.salary) !== "" && Number.isFinite(Number(one(sp.salary))) ? Number(one(sp.salary)) : null;
   const sort = one(sp.sort) === "salary" ? "salary" : "new";
+  const type = one(sp.type) === "hot" ? "hot" : "regular";
   const page = Math.max(1, Math.floor(Number(one(sp.page)) || 1));
 
-  let query = supabase.from("jobs").select("*", { count: "exact" });
-  if (q) query = query.or(`title.ilike.%${q}%,company.ilike.%${q}%,matched_keyword.ilike.%${q}%`);
-  if (city) query = query.ilike("city", `%${city}%`);
-  if (category) query = query.eq("category", category);
-  if (portal) query = query.eq("portal", portal);
-  if (exp !== null) query = query.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
-  if (days) query = query.gte("first_seen", new Date(Date.now() - days * 86400000).toISOString());
-  if (minSalary !== null) query = query.gte("salary_max", minSalary);
-  query = sort === "salary"
-    ? query.order("salary_max", { ascending: false, nullsFirst: false })
-    : query.order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false });
-  const from = (page - 1) * PAGE_SIZE;
-  const { data: jobs, count } = await query.range(from, from + PAGE_SIZE - 1);
+  type JobRow = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  // filters shared by both lists
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const common = (qb: any) => {
+    if (q) qb = qb.or(`title.ilike.%${q}%,company.ilike.%${q}%,matched_keyword.ilike.%${q}%`);
+    if (city) qb = qb.ilike("city", `%${city}%`);
+    if (exp !== null) qb = qb.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
+    if (days) qb = qb.gte("first_seen", new Date(Date.now() - days * 86400000).toISOString());
+    if (minSalary !== null) qb = qb.gte("salary_max", minSalary);
+    return qb;
+  };
+  const [regCount, hotCount] = await Promise.all([
+    common(supabase.from("jobs").select("id", { count: "exact", head: true }).in("portal", REGULAR_PORTALS)),
+    common(supabase.from("jobs").select("id", { count: "exact", head: true }).eq("portal", "linkedin_post")),
+  ]);
+
+  let jobs: JobRow[] = [];
+  let count = 0;
+  const fieldOf = (j: JobRow) => {
+    const c = (j.category as string) || "other";
+    if (c !== "other") return c;
+    return categorize(`${j.title ?? ""} ${j.matched_keyword ?? ""} ${String(j.description ?? "").slice(0, 400)}`, Array.isArray(j.skills) ? (j.skills as string[]) : []);
+  };
+  if (type === "hot") {
+    const { data } = await common(supabase.from("jobs").select("*").eq("portal", "linkedin_post"))
+      .order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false }).limit(200);
+    jobs = ((data ?? []) as JobRow[]).filter((j) => !category || fieldOf(j) === category);
+    jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)));
+    count = jobs.length;
+  } else {
+    let query = common(supabase.from("jobs").select("*", { count: "exact" })).in("portal", portal ? [portal] : REGULAR_PORTALS);
+    if (category) query = query.eq("category", category);
+    query = sort === "salary"
+      ? query.order("salary_max", { ascending: false, nullsFirst: false })
+      : query.order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false });
+    const from = (page - 1) * PAGE_SIZE;
+    const res = await query.range(from, from + PAGE_SIZE - 1);
+    jobs = (res.data ?? []) as JobRow[];
+    count = res.count ?? 0;
+  }
 
   const ids = (jobs ?? []).map((j) => j.id as string);
   const { data: actions } = ids.length
@@ -85,12 +119,13 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     : { data: [] as { job_id: string; applied: boolean; saved: boolean }[] };
   const byJob = new Map((actions ?? []).map((a) => [a.job_id, a]));
 
-  const total = count ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const total = count;
+  const pages = type === "hot" ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries({ q, city, category, portal, exp: exp ?? "", days: days ?? "", salary: minSalary ?? "", sort })) {
+  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", q, city, category, portal, exp: exp ?? "", days: days ?? "", salary: minSalary ?? "", sort })) {
     if (v !== "" && v !== "new") params.set(k, String(v));
   }
+  const tabHref = (t: "regular" | "hot") => { const x = new URLSearchParams(params); x.delete("page"); x.delete("portal"); if (t === "hot") x.set("type", "hot"); else x.delete("type"); const qs = x.toString(); return qs ? `/jobs?${qs}` : "/jobs"; };
   const pageHref = (p: number) => `/jobs?${new URLSearchParams([...params, ["page", String(p)]]).toString()}`;
   const field = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-500";
 
@@ -106,16 +141,23 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           </div>
         </header>
 
-        <form method="get" className="mt-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Link href={tabHref("regular")} className={`rounded-xl border px-4 py-2.5 text-sm font-bold ${type === "regular" ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white text-slate-600"}`}>Regular jobs <span className="ml-1 opacity-80">({regCount.count ?? 0})</span><span className="block text-[11px] font-medium opacity-80">Naukri · LinkedIn · iimjobs</span></Link>
+          <Link href={tabHref("hot")} className={`rounded-xl border px-4 py-2.5 text-sm font-bold ${type === "hot" ? "border-orange-500 bg-orange-500 text-white" : "border-orange-300 bg-white text-orange-700"}`}><Flame size={14} className="mr-1 inline" />Hot <span className="ml-1 opacity-80">({hotCount.count ?? 0})</span><span className="block text-[11px] font-medium opacity-80">Fresh LinkedIn hiring posts</span></Link>
+        </div>
+
+        <form method="get" className="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:grid-cols-2 lg:grid-cols-4">
+          {type === "hot" && <input type="hidden" name="type" value="hot" />}
           <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Role, skill or company<input name="q" defaultValue={q} placeholder="e.g. marketing analyst" className={field} /></label>
           <label className="text-xs font-semibold text-slate-600">City<input name="city" defaultValue={city} placeholder="e.g. Delhi" className={field} /></label>
           <label className="text-xs font-semibold text-slate-600">Your experience (years)<input name="exp" type="number" min={0} max={40} step={0.5} defaultValue={exp ?? ""} placeholder="0 for fresher" className={field} /></label>
           <label className="text-xs font-semibold text-slate-600">Field
             <select name="category" defaultValue={category} className={field}><option value="">All</option>{CATEGORIES.map((c) => <option key={c} value={c}>{c === "it" ? "IT" : c === "hr" ? "HR" : c[0].toUpperCase() + c.slice(1)}</option>)}</select>
           </label>
-          <label className="text-xs font-semibold text-slate-600">Portal
-            <select name="portal" defaultValue={portal} className={field}><option value="">All</option>{Object.entries(PORTALS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-          </label>
+          {type === "regular" && (
+            <label className="text-xs font-semibold text-slate-600">Portal
+              <select name="portal" defaultValue={portal} className={field}><option value="">All</option>{Object.entries(PORTALS).filter(([k]) => REGULAR_PORTALS.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            </label>)}
           <label className="text-xs font-semibold text-slate-600">Posted
             <select name="days" defaultValue={days ?? ""} className={field}><option value="">Any time</option><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option></select>
           </label>
@@ -125,24 +167,32 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           </label>
           <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-3">
             <button className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white">Search</button>
-            <Link href="/jobs" className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600">Clear</Link>
+            <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600">Clear</Link>
           </div>
         </form>
 
-        <p className="mt-5 text-sm text-slate-500">{total === 0 ? "No jobs match yet." : `${total} job${total === 1 ? "" : "s"} found`}</p>
+        <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? "No hot hiring posts match yet." : "No jobs match yet.") : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} found`}</p>
 
         <ul className="mt-3 space-y-3">
-          {(jobs ?? []).map((job) => {
+          {(jobs ?? []).map((job, idx) => {
+            const field = fieldOf(job);
+            const newGroup = type === "hot" && (idx === 0 || fieldOf(jobs[idx - 1]) !== field);
             const act = byJob.get(job.id as string);
             const meta = [years(job.exp_min, job.exp_max), money(job.salary_min, job.salary_max), job.remote_type].filter(Boolean) as string[];
             return (
-              <li key={job.id as string} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft md:p-5">
+              <Fragment key={job.id as string}>
+              {newGroup && <li className="pt-3 text-xs font-extrabold uppercase tracking-widest text-orange-600">{FIELD_LABEL[field] ?? "Other"} <span className="text-slate-400">· {jobs.filter((j) => fieldOf(j) === field).length}</span></li>}
+              <li className={`rounded-2xl border bg-white p-4 shadow-soft md:p-5 ${type === "hot" ? "border-orange-200" : "border-slate-200"}`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="text-base font-bold text-slate-900">{job.title}</h2>
                     <p className="mt-0.5 text-sm font-medium text-slate-600">{job.company}</p>
                   </div>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">{PORTALS[job.portal as string] ?? job.portal}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {type === "hot" && <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700"><Flame size={12} /> Hot</span>}
+                    {type === "hot" && <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">Hiring: {FIELD_LABEL[field] ?? "Other"}</span>}
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">{PORTALS[job.portal as string] ?? job.portal}</span>
+                  </div>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1"><MapPin size={13} /> {job.city}</span>
@@ -157,6 +207,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                   {!isTeam && <JobActions jobId={job.id as string} applied={act?.applied ?? false} saved={act?.saved ?? false} />}
                 </div>
               </li>
+              </Fragment>
             );
           })}
         </ul>
