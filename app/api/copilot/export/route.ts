@@ -13,7 +13,8 @@ function studentSheets(snapshot: Awaited<ReturnType<typeof getMyInterviewSnapsho
   const summary: (string | number | null)[][] = [
     ["INTERVIEWIQ — Personal Interview Report"],
     ["Student", snapshot.student.name],
-    ["Specialization", snapshot.student.specialization ?? "Not specified"],
+    ["Domain", snapshot.student.specialization ?? "Not specified"],
+    ["Section", snapshot.student.section ?? "Not set"],
     ["Admission year", snapshot.student.admission_year ?? "Not specified"],
     ["Generated at", new Date().toISOString()],
     ["Interview records included", snapshot.totals.interviews],
@@ -67,13 +68,13 @@ export async function POST(request: Request) {
       filename = "INTERVIEWIQ-placement-analysis.xlsx";
       const { data: reportData } = await auth.context.supabase
         .from("assessment_reports")
-        .select("created_at, overall_score, rubric_scores, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id, full_name))")
+        .select("created_at, overall_score, rubric_scores, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id, full_name, section))")
         .eq("college_id", auth.context.collegeId)
         .order("created_at", { ascending: false })
         .limit(2000);
       const { data: batchData } = await auth.context.supabase.from("college_batches").select("id, name").eq("college_id", auth.context.collegeId);
       const batchNameById = new Map((batchData ?? []).map((b) => [b.id as string, b.name as string]));
-      type SessionRel = { interview_type: string; student_id: string; interview_context: Record<string, unknown> | null; student_profiles: { batch_id: string | null; full_name: string | null } | { batch_id: string | null; full_name: string | null }[] | null };
+      type SessionRel = { interview_type: string; student_id: string; interview_context: Record<string, unknown> | null; student_profiles: { batch_id: string | null; full_name: string | null; section: string | null } | { batch_id: string | null; full_name: string | null; section: string | null }[] | null };
       const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
       const collegeReports: CollegeReport[] = ((reportData ?? []) as unknown as Array<{ created_at: string; overall_score: number | null; rubric_scores: Record<string, unknown> | null; interview_sessions: SessionRel | SessionRel[] | null }>).flatMap((row) => {
         const session = Array.isArray(row.interview_sessions) ? row.interview_sessions[0] : row.interview_sessions;
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
           targetRole: text(session.interview_context?.target_role),
           targetCompany: company && company !== "Not specified" ? company : "",
           batch: profile?.batch_id ? batchNameById.get(profile.batch_id) ?? "Assigned batch" : "No batch assigned",
+          section: profile?.section ?? "Not set",
           domain: contextLabel(session.interview_context, "specialization"),
           industry: contextLabel(session.interview_context, "industry"),
           rubric_scores: row.rubric_scores,
