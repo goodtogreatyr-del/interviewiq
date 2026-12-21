@@ -58,7 +58,7 @@ function href(track: string, by: string) {
 export default async function ImprovementHubPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const track: Track = params.track === "hr" ? "HR" : "DOMAIN";
-  const allowedBy: GroupBy[] = track === "HR" ? ["all", "batch"] : ["domain", "industry", "batch", "all"];
+  const allowedBy: GroupBy[] = track === "HR" ? ["all", "section", "batch"] : ["domain", "industry", "section", "batch", "all"];
   const by: GroupBy = allowedBy.includes(params.by as GroupBy) ? (params.by as GroupBy) : allowedBy[0];
 
   const supabase = await createClient();
@@ -104,7 +104,7 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
   const labels = skillLabels(track);
   const totalStudents = new Set(reports.filter((r) => r.track === track).map((r) => r.studentId)).size;
   const reportCount = reports.filter((r) => r.track === track).length;
-  const groupTitle = by === "domain" ? "Domain" : by === "industry" ? "Industry" : by === "batch" ? "Batch" : "Group";
+  const groupTitle = by === "domain" ? "Domain" : by === "industry" ? "Industry" : by === "batch" ? "Batch" : by === "section" ? "Section" : "Group";
 
   // Biggest gaps across the whole college for this track.
   const overall = aggregateByGroup(reports, track, "all")[0];
