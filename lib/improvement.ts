@@ -5,7 +5,7 @@ type SessionRel = {
   interview_type: string;
   student_id: string;
   interview_context: Record<string, unknown> | null;
-  student_profiles: { batch_id: string | null } | { batch_id: string | null }[] | null;
+  student_profiles: { batch_id: string | null; section: string | null } | { batch_id: string | null; section: string | null }[] | null;
 };
 type Row = {
   created_at: string;
@@ -26,7 +26,7 @@ export async function loadCollegeReports(supabase: SupabaseClient, collegeId: st
     supabase.from("college_batches").select("id, name").eq("college_id", collegeId),
     supabase
       .from("assessment_reports")
-      .select("created_at, overall_score, rubric_scores, improvement_areas, recommendations, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id))")
+      .select("created_at, overall_score, rubric_scores, improvement_areas, recommendations, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id, section))")
       .eq("college_id", collegeId)
       .order("created_at", { ascending: false })
       .limit(2000),
@@ -45,6 +45,7 @@ export async function loadCollegeReports(supabase: SupabaseClient, collegeId: st
       track: session.interview_type as Track,
       studentId: session.student_id,
       batch: profile?.batch_id ? batchNames.get(profile.batch_id) ?? "Assigned batch" : "No batch assigned",
+      section: profile?.section ?? "Not set",
       domain: contextLabel(session.interview_context, "specialization"),
       industry: contextLabel(session.interview_context, "industry"),
       rubric_scores: row.rubric_scores,

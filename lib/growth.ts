@@ -207,6 +207,7 @@ export type CollegeReport = {
   track: Track;
   studentId: string;
   batch: string;
+  section: string;
   domain: string;
   industry: string;
   rubric_scores: Record<string, unknown> | null;
@@ -217,7 +218,7 @@ export type CollegeReport = {
   targetRoleText?: string;
 };
 
-export type GroupBy = "domain" | "industry" | "batch" | "all";
+export type GroupBy = "domain" | "industry" | "batch" | "section" | "all";
 
 export type SkillStat = { key: string; label: string; avg: number; weakPct: number; n: number };
 export type GroupStat = {
@@ -232,7 +233,7 @@ export type GroupStat = {
 export function aggregateByGroup(reports: CollegeReport[], track: Track, by: GroupBy): GroupStat[] {
   const labels = skillLabels(track);
   const keyOf = (r: CollegeReport) =>
-    by === "domain" ? r.domain : by === "industry" ? r.industry : by === "batch" ? r.batch : "All students";
+    by === "domain" ? r.domain : by === "industry" ? r.industry : by === "batch" ? r.batch : by === "section" ? `Section ${r.section || "Not set"}` : "All students";
 
   // Latest report per (student, group) so heavy users do not dominate the picture.
   const latest = new Map<string, CollegeReport>();
@@ -439,6 +440,7 @@ export function weakShareBand(pct: number): ScoreBand {
 
 export type StudentRow = {
   batch: string;
+  section: string;
   student: string;
   studentId: string;
   domain: string;
@@ -516,6 +518,7 @@ export function buildStudentRows(reports: CollegeReport[]): StudentRow[] {
     const hrRounded = hrScore === null ? null : Math.round(hrScore);
     rows.push({
       batch: r.batch,
+      section: r.section || "Not set",
       student: r.studentName || "Student",
       studentId: r.studentId,
       domain: r.domain,
@@ -540,7 +543,7 @@ export function buildStudentRows(reports: CollegeReport[]): StudentRow[] {
     const hrScore = num(hr.overall_score);
     const hrRounded = hrScore === null ? null : Math.round(hrScore);
     rows.push({
-      batch: hr.batch, student: hr.studentName || "Student", studentId: hr.studentId,
+      batch: hr.batch, section: hr.section || "Not set", student: hr.studentName || "Student", studentId: hr.studentId,
       domain: "—", industry: "—", domainScore: null, hrScore: hrRounded, status: overallStatus([hrRounded]),
       domainRank: null, domainRankOf: 0, industryRank: null, industryRankOf: 0, interviews: 0,
       weakestDomain: "", weakestHr: weakestSkill(hr.rubric_scores, "HR"),
