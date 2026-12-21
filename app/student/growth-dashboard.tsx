@@ -97,6 +97,42 @@ function TrackChange({ growth }: { growth: Growth }) {
   );
 }
 
+// One skill. The bar is the latest score out of 100; the small notch is the score in the first interview,
+// so improvement is read as "notch behind the bar end". A tinted 0-60 zone replaces the old unlabelled line.
+function SkillRow({ skill }: { skill: SkillGrowth }) {
+  const cfg = STATUS[skill.status];
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 md:grid-cols-[200px_minmax(0,1fr)_52px_172px] md:gap-4">
+      <div className="order-1">
+        <div className="text-sm font-semibold text-slate-800">{skill.label}</div>
+        <div className="text-[11px] text-slate-500">{skill.count} {skill.count === 1 ? "interview" : "interviews"}</div>
+      </div>
+      <span className={`order-2 inline-flex w-fit justify-self-end rounded-full px-2.5 py-1 text-xs font-semibold md:order-4 md:justify-self-start ${cfg.chip}`}>{cfg.label(skill)}</span>
+      <div className="relative order-3 col-span-2 h-3.5 overflow-visible rounded-full bg-slate-100 md:order-2 md:col-span-1" role="img" aria-label={`${skill.label}: ${skill.count > 1 ? `first interview ${skill.first}, latest ` : ""}${skill.latest} out of 100. Below 60 needs work, 70 and above is strong.`}>
+        <div className="absolute inset-y-0 left-0 rounded-l-full bg-rose-100/70" style={{ width: "60%" }} aria-hidden="true" />
+        <div className={`absolute inset-y-0 left-0 rounded-full ${cfg.bar}`} style={{ width: `${Math.max(skill.latest, 2)}%` }} />
+        {skill.count > 1 && (
+          <span className="absolute top-1/2 h-5 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-700 ring-2 ring-white" style={{ left: `${skill.first}%` }} title={`First interview: ${skill.first}`} />
+        )}
+      </div>
+      <div className="order-4 hidden text-right text-sm font-bold text-slate-900 md:order-3 md:block">{skill.latest}</div>
+    </div>
+  );
+}
+
+function SkillGroup({ title, note, skills }: { title: string; note: string; skills: SkillGrowth[] }) {
+  if (skills.length === 0) return null;
+  return (
+    <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
+      <div className="flex flex-wrap items-baseline gap-x-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+        <h4 className="text-sm font-bold text-slate-800">{title}</h4>
+        <span className="text-[11px] text-slate-500">{note}</span>
+      </div>
+      <div className="divide-y divide-slate-100 px-3">{skills.map((s) => <SkillRow key={s.id} skill={s} />)}</div>
+    </div>
+  );
+}
+
 export default function GrowthDashboard() {
   const [growth, setGrowth] = useState<Growth | null>(null);
   const [loading, setLoading] = useState(true);
@@ -131,6 +167,12 @@ export default function GrowthDashboard() {
   }, [load]);
 
   const skills = growth ? [...growth.skills].sort((a, b) => STATUS[a.status].order - STATUS[b.status].order || a.latest - b.latest) : [];
+  // Combined skills first (they are scored in both interviews), then HR, then Domain.
+  const groups = {
+    both: skills.filter((s) => s.tag === "HR + Domain"),
+    hr: skills.filter((s) => s.tag === "HR"),
+    domain: skills.filter((s) => s.tag === "Domain"),
+  };
 
   return (
     <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="growth-heading">
@@ -163,27 +205,14 @@ export default function GrowthDashboard() {
           <Trend points={growth.interviews} />
 
           <div className="mt-6">
-            <h3 className="text-sm font-bold text-slate-900">Your skills: first interview vs latest</h3>
-            <div className="mt-3 divide-y divide-slate-100">
-              {skills.map((skill) => {
-                const cfg = STATUS[skill.status];
-                return (
-                  <div key={skill.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 md:grid-cols-[210px_minmax(0,1fr)_200px] md:gap-4">
-                    <div className="order-1"><div className="text-sm font-semibold text-slate-800">{skill.label}</div><div className="text-[11px] text-slate-500">{skill.tag} · {skill.count} {skill.count === 1 ? "interview" : "interviews"}</div></div>
-                    <span className={`order-2 inline-flex w-fit justify-self-end rounded-full px-2.5 py-1 text-right text-xs font-semibold md:order-3 ${cfg.chip}`}>{cfg.label(skill)}</span>
-                    <div className="relative order-3 col-span-2 h-3 rounded-full bg-slate-100 md:order-2 md:col-span-1" role="img" aria-label={`${skill.label}: first ${skill.first}, latest ${skill.latest} out of 100`}>
-                      <div className="absolute inset-y-0 left-0 rounded-full bg-slate-300" style={{ width: `${skill.first}%` }} />
-                      <div className={`absolute inset-y-0 left-0 rounded-full opacity-90 ${cfg.bar}`} style={{ width: `${skill.latest}%`, height: skill.count > 1 ? "50%" : "100%", top: skill.count > 1 ? "25%" : 0 }} />
-                      <div className="absolute inset-y-[-3px] w-px bg-slate-400/70" style={{ left: "60%" }} aria-hidden="true" />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <h3 className="text-sm font-bold text-slate-900">Your skills, interview by interview</h3>
+            <p className="mt-1 text-xs text-slate-500">Bar = your latest score out of 100. The dark notch is your first score, so a notch behind the bar means you improved. The pink part of the track is below 60, which needs work.</p>
+            <SkillGroup title="Both interviews" note="scored in HR and Domain" skills={groups.both} />
+            <SkillGroup title="HR interview" note="how you come across" skills={groups.hr} />
+            <SkillGroup title="Domain interview" note="your subject and business thinking" skills={groups.domain} />
             <ul className="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
-              <li><span className="font-semibold text-rose-700">Still weak</span> = this skill scored below 60 in that many of your interviews. It needs your attention.</li>
-              <li><span className="font-semibold text-emerald-700">Fixed</span> = it was weak before and is now 70 or more. <span className="font-semibold text-sky-700">Improving</span> = going up.</li>
-              <li><span className="font-semibold text-emerald-700">Strong</span> = 70 or more. Grey bar = first interview, coloured bar = latest, thin line = 60.</li>
+              <li><span className="font-semibold text-rose-700">Still weak</span> = below 60 in that many interviews. <span className="font-semibold text-amber-700">Weak</span> = below 60 so far.</li>
+              <li><span className="font-semibold text-sky-700">Improving</span> = going up. <span className="font-semibold text-emerald-700">Fixed</span> = was weak, now 70 or more. <span className="font-semibold text-emerald-700">Strong</span> = 70 or more.</li>
             </ul>
           </div>
 
