@@ -14,32 +14,49 @@ const STATUS: Record<SkillStatus, { label: (s: SkillGrowth) => string; chip: str
   strength: { label: (s) => `Strong: ${s.latest}`, chip: "bg-emerald-50 text-emerald-700", bar: "bg-emerald-500", order: 6 },
 };
 
+const HR_COLOR = "#f59e0b";
+const DOMAIN_COLOR = "#4f46e5";
+const shortDate = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }); };
+
+// Each dot is one interview: amber circle = HR, indigo diamond = Domain. The type and date are written under every dot.
 function Trend({ points }: { points: Growth["interviews"] }) {
   const scored = points.filter((p) => p.overall !== null);
   if (scored.length < 2) return null;
-  const w = 360;
-  const h = 140;
-  const pad = 18;
-  const x = (i: number) => pad + (i * (w - pad * 2)) / (scored.length - 1);
-  const y = (v: number) => h - pad - ((v / 100) * (h - pad * 2));
+  const w = 380;
+  const h = 190;
+  const padX = 34;
+  const top = 22;
+  const bottom = 48;
+  const x = (i: number) => padX + (i * (w - padX * 2)) / (scored.length - 1);
+  const y = (v: number) => top + (1 - v / 100) * (h - top - bottom);
   const path = scored.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.overall as number).toFixed(1)}`).join(" ");
   return (
     <figure className="mx-auto mt-5 max-w-xl">
-      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Overall score for each interview, oldest to latest" className="w-full">
-        <line x1={pad} x2={w - pad} y1={y(70)} y2={y(70)} stroke="#cbd5e1" strokeDasharray="4 4" />
-        <text x={w - pad} y={y(70) - 4} textAnchor="end" fontSize="10" fill="#94a3b8">70 = strong</text>
-        <path d={path} fill="none" stroke="#6366f1" strokeWidth="2" />
-        {scored.map((p, i) => (
-          <g key={p.id}>
-            <circle cx={x(i)} cy={y(p.overall as number)} r="5" fill={p.track === "HR" ? "#6366f1" : "#8b5cf6"} stroke="white" strokeWidth="2" />
-            <text x={x(i)} y={y(p.overall as number) - 9} textAnchor="middle" fontSize="11" fontWeight="600" fill="#334155">{p.overall}</text>
-          </g>
-        ))}
+      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Overall score for each interview, oldest to latest. Amber circles are HR interviews, indigo diamonds are Domain interviews." className="w-full">
+        <line x1={8} x2={w - 8} y1={y(70)} y2={y(70)} stroke="#cbd5e1" strokeDasharray="4 4" />
+        <text x={8} y={y(70) - 4} fontSize="10" fill="#94a3b8">70 = strong</text>
+        <path d={path} fill="none" stroke="#cbd5e1" strokeWidth="2" />
+        {scored.map((p, i) => {
+          const cx = x(i);
+          const cy = y(p.overall as number);
+          const isHr = p.track === "HR";
+          const color = isHr ? HR_COLOR : DOMAIN_COLOR;
+          return (
+            <g key={p.id}>
+              {isHr
+                ? <circle cx={cx} cy={cy} r="6" fill={color} stroke="white" strokeWidth="2" />
+                : <rect x={cx - 5.5} y={cy - 5.5} width="11" height="11" fill={color} stroke="white" strokeWidth="2" transform={`rotate(45 ${cx} ${cy})`} />}
+              <text x={cx} y={cy - 11} textAnchor="middle" fontSize="12" fontWeight="700" fill="#1e293b">{p.overall}</text>
+              <text x={cx} y={h - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={color}>{isHr ? "HR" : "Domain"}</text>
+              <text x={cx} y={h - 12} textAnchor="middle" fontSize="10" fill="#94a3b8">{shortDate(p.date)}</text>
+            </g>
+          );
+        })}
       </svg>
-      <figcaption className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-indigo-500" /> HR interview</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-violet-500" /> Domain interview</span>
-        <span>Oldest to latest</span>
+      <figcaption className="mt-1 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-slate-600">
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full" style={{ background: HR_COLOR }} /> HR interview</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rotate-45" style={{ background: DOMAIN_COLOR }} /> Domain interview</span>
+        <span className="text-slate-400">Oldest to latest</span>
       </figcaption>
     </figure>
   );
