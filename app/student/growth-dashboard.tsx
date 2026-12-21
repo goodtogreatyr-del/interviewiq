@@ -18,47 +18,82 @@ const HR_COLOR = "#f59e0b";
 const DOMAIN_COLOR = "#4f46e5";
 const shortDate = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }); };
 
-// Each dot is one interview: amber circle = HR, indigo diamond = Domain. The type and date are written under every dot.
+// HR and Domain interviews use different question sets and rubrics, so their scores are not comparable with each
+// other. Each track therefore gets its own line: progress is only ever read along one colour, never across them.
 function Trend({ points }: { points: Growth["interviews"] }) {
   const scored = points.filter((p) => p.overall !== null);
   if (scored.length < 2) return null;
   const w = 380;
-  const h = 190;
+  const h = 196;
   const padX = 34;
-  const top = 22;
-  const bottom = 48;
-  const x = (i: number) => padX + (i * (w - padX * 2)) / (scored.length - 1);
+  const top = 24;
+  const bottom = 52;
+  const x = (i: number) => (scored.length === 1 ? w / 2 : padX + (i * (w - padX * 2)) / (scored.length - 1));
   const y = (v: number) => top + (1 - v / 100) * (h - top - bottom);
-  const path = scored.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.overall as number).toFixed(1)}`).join(" ");
+  const series = (["HR", "DOMAIN"] as const).map((track) => ({
+    track,
+    color: track === "HR" ? HR_COLOR : DOMAIN_COLOR,
+    pts: scored.map((p, i) => ({ p, i })).filter(({ p }) => p.track === track),
+  }));
+
   return (
     <figure className="mx-auto mt-5 max-w-xl">
-      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Overall score for each interview, oldest to latest. Amber circles are HR interviews, indigo diamonds are Domain interviews." className="w-full">
+      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Score of each interview, oldest to latest. HR interviews are joined by an amber line and Domain interviews by an indigo line; the two are scored differently and are not compared with each other." className="w-full">
         <line x1={8} x2={w - 8} y1={y(70)} y2={y(70)} stroke="#cbd5e1" strokeDasharray="4 4" />
         <text x={8} y={y(70) - 4} fontSize="10" fill="#94a3b8">70 = strong</text>
-        <path d={path} fill="none" stroke="#cbd5e1" strokeWidth="2" />
-        {scored.map((p, i) => {
-          const cx = x(i);
-          const cy = y(p.overall as number);
-          const isHr = p.track === "HR";
-          const color = isHr ? HR_COLOR : DOMAIN_COLOR;
-          return (
-            <g key={p.id}>
-              {isHr
-                ? <circle cx={cx} cy={cy} r="6" fill={color} stroke="white" strokeWidth="2" />
-                : <rect x={cx - 5.5} y={cy - 5.5} width="11" height="11" fill={color} stroke="white" strokeWidth="2" transform={`rotate(45 ${cx} ${cy})`} />}
-              <text x={cx} y={cy - 11} textAnchor="middle" fontSize="12" fontWeight="700" fill="#1e293b">{p.overall}</text>
-              <text x={cx} y={h - 26} textAnchor="middle" fontSize="11" fontWeight="700" fill={color}>{isHr ? "HR" : "Domain"}</text>
-              <text x={cx} y={h - 12} textAnchor="middle" fontSize="10" fill="#94a3b8">{shortDate(p.date)}</text>
-            </g>
-          );
-        })}
+        {series.map(({ track, color, pts }) => (
+          <g key={track}>
+            {pts.length > 1 && (
+              <path d={pts.map(({ p, i }, k) => `${k === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.overall as number).toFixed(1)}`).join(" ")} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
+            )}
+            {pts.map(({ p, i }) => {
+              const cx = x(i);
+              const cy = y(p.overall as number);
+              return (
+                <g key={p.id}>
+                  {track === "HR"
+                    ? <circle cx={cx} cy={cy} r="6" fill={color} stroke="white" strokeWidth="2" />
+                    : <rect x={cx - 5.5} y={cy - 5.5} width="11" height="11" fill={color} stroke="white" strokeWidth="2" transform={`rotate(45 ${cx} ${cy})`} />}
+                  <text x={cx} y={cy - 11} textAnchor="middle" fontSize="12" fontWeight="700" fill="#1e293b">{p.overall}</text>
+                  <text x={cx} y={h - 28} textAnchor="middle" fontSize="11" fontWeight="700" fill={color}>{track === "HR" ? "HR" : "Domain"}</text>
+                  <text x={cx} y={h - 14} textAnchor="middle" fontSize="10" fill="#94a3b8">{shortDate(p.date)}</text>
+                </g>
+              );
+            })}
+          </g>
+        ))}
       </svg>
       <figcaption className="mt-1 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-slate-600">
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full" style={{ background: HR_COLOR }} /> HR interview</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rotate-45" style={{ background: DOMAIN_COLOR }} /> Domain interview</span>
         <span className="text-slate-400">Oldest to latest</span>
       </figcaption>
+      <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-center text-[11px] leading-5 text-slate-500">
+        HR and Domain interviews ask different questions and are marked differently, so compare your scores only along one colour.
+      </p>
     </figure>
+  );
+}
+
+// Change is shown per track, because an HR score and a Domain score cannot be subtracted from each other.
+function TrackChange({ growth }: { growth: Growth }) {
+  const rows = (["HR", "DOMAIN"] as const)
+    .map((t) => ({ t, label: t === "HR" ? "HR" : "Domain", color: t === "HR" ? HR_COLOR : DOMAIN_COLOR, ...growth.byTrack[t] }))
+    .filter((r) => r.count > 0);
+  if (rows.length === 0) return <div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">—</div>;
+  return (
+    <div className="mt-1 space-y-1">
+      {rows.map((r) => {
+        const d = r.first !== null && r.latest !== null && r.count > 1 ? r.latest - r.first : null;
+        return (
+          <div key={r.t} className="flex items-baseline gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: r.color }}>{r.label}</span>
+            <span className="text-base font-bold text-slate-900 sm:text-xl">{r.count > 1 ? `${r.first} → ${r.latest}` : r.latest ?? "—"}</span>
+            <span className={`text-[11px] font-semibold ${d === null ? "text-slate-400" : d >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{d === null ? "1 interview" : `${d >= 0 ? "+" : ""}${d}`}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -96,7 +131,6 @@ export default function GrowthDashboard() {
   }, [load]);
 
   const skills = growth ? [...growth.skills].sort((a, b) => STATUS[a.status].order - STATUS[b.status].order || a.latest - b.latest) : [];
-  const delta = growth && growth.firstOverall !== null && growth.latestOverall !== null ? growth.latestOverall - growth.firstOverall : null;
 
   return (
     <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="growth-heading">
@@ -122,7 +156,7 @@ export default function GrowthDashboard() {
         <>
           <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
             <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Assessed interviews</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{growth.counts.total}</div><div className="mt-0.5 text-xs text-slate-500">{growth.counts.hr} HR · {growth.counts.domain} Domain</div></div>
-            <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Overall score</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{growth.counts.total > 1 && growth.firstOverall !== null ? `${growth.firstOverall} → ${growth.latestOverall}` : growth.latestOverall ?? "—"}</div><div className={`mt-0.5 text-xs font-semibold ${delta === null ? "text-slate-500" : delta >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{delta === null || growth.counts.total < 2 ? "Needs 2+ interviews" : `${delta >= 0 ? "+" : ""}${delta} since your first`}</div></div>
+            <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Score: first → latest</div><TrackChange growth={growth} /><div className="mt-1 text-[11px] text-slate-400">Each track counted on its own</div></div>
             <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Weak skills</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{growth.fixedCount} fixed</div><div className="mt-0.5 text-xs text-slate-500">{growth.openCount} still open</div></div>
           </div>
 
