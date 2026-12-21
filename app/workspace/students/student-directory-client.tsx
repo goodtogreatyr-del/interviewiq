@@ -10,6 +10,7 @@ type Student = {
   full_name: string;
   email: string;
   specialization: string | null;
+  section: string | null;
   admission_year: number | null;
   batch_id: string | null;
   created_at: string;
@@ -35,6 +36,7 @@ export default function StudentDirectoryClient({
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [specialization, setSpecialization] = useState("");
+  const [sectionFilter, setSectionFilter] = useState("all");
   const [batchFilter, setBatchFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -63,13 +65,14 @@ export default function StudentDirectoryClient({
       const supabase = createClient();
       let query = supabase
         .from("student_profiles")
-        .select("id, full_name, email, specialization, admission_year, batch_id, created_at", { count: "exact" })
+        .select("id, full_name, email, specialization, section, admission_year, batch_id, created_at", { count: "exact" })
         .eq("college_id", collegeId)
         .order("full_name", { ascending: true })
         .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
 
       if (search.trim()) query = query.ilike("full_name", `%${search.trim()}%`);
       if (specialization.trim()) query = query.ilike("specialization", `%${specialization.trim()}%`);
+      if (sectionFilter !== "all") query = sectionFilter === "none" ? query.is("section", null) : query.eq("section", sectionFilter);
       if (batchFilter === "unassigned") query = query.is("batch_id", null);
       else if (batchFilter !== "all") query = query.eq("batch_id", batchFilter);
 
@@ -88,7 +91,7 @@ export default function StudentDirectoryClient({
 
     void loadStudents();
     return () => { cancelled = true; };
-  }, [collegeId, page, search, specialization, batchFilter, reloadVersion]);
+  }, [collegeId, page, search, specialization, sectionFilter, batchFilter, reloadVersion]);
 
   useEffect(() => {
     if (!canManage) return;
@@ -207,6 +210,22 @@ export default function StudentDirectoryClient({
     setStudentSavingId("");
   }
 
+  // Section is collected at activation; this lets an admin or placement head fill it in for older records.
+  async function handleStudentSectionChange(studentId: string, nextSection: string) {
+    setStudentSavingId(studentId);
+    setBatchError("");
+    setBatchNotice("");
+    const supabase = createClient();
+    const { error } = await supabase.rpc("set_student_section", { p_student_id: studentId, p_section: nextSection || null });
+    if (error) {
+      setBatchError("Section could not be saved. Only a college administrator or placement head can change it.");
+    } else {
+      setStudents((current) => current.map((student) => (student.id === studentId ? { ...student, section: nextSection || null } : student)));
+      setBatchNotice("Section saved.");
+    }
+    setStudentSavingId("");
+  }
+
   async function handleStaffAssignment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedStaffId || !selectedStaffBatchId) return;
@@ -287,22 +306,24 @@ export default function StudentDirectoryClient({
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-100 px-5 py-5 md:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Enrolled students</h2><p className="mt-1 text-sm text-slate-500">{total.toLocaleString()} authorized records · page size {PAGE_SIZE}</p></div><button type="button" onClick={() => setReloadVersion((value) => value + 1)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><RefreshCw size={14}/> Refresh</button></div>
-        <div className="mt-5 grid gap-3 md:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="mt-5 grid gap-3 md:grid-cols-[1.4fr_1fr_0.7fr_1fr]">
           <div className="relative"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><label htmlFor="student-search" className="sr-only">Search student name</label><input id="student-search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search student name" className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-500"/></div>
-          <div><label htmlFor="specialization-filter" className="sr-only">Filter by specialization</label><input id="specialization-filter" value={specialization} onChange={(event) => { setSpecialization(event.target.value); setPage(1); }} placeholder="Filter specialization" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500"/></div>
+          <div><label htmlFor="specialization-filter" className="sr-only">Filter by domain</label><input id="specialization-filter" value={specialization} onChange={(event) => { setSpecialization(event.target.value); setPage(1); }} placeholder="Filter domain" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500"/></div>
+          <div><label htmlFor="section-filter" className="sr-only">Filter by section</label><select id="section-filter" value={sectionFilter} onChange={(event) => { setSectionFilter(event.target.value); setPage(1); }} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500"><option value="all">All sections</option><option value="A">Section A</option><option value="B">Section B</option><option value="IB">Section IB</option><option value="none">Section not set</option></select></div>
           <div><label htmlFor="batch-filter" className="sr-only">Filter by batch</label><select id="batch-filter" value={batchFilter} onChange={(event) => { setBatchFilter(event.target.value); setPage(1); }} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500"><option value="all">All students</option>{canManage && <option value="unassigned">Without a batch</option>}{batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.name}</option>)}</select></div>
         </div>
       </div>
       {loadError && <div role="alert" className="flex items-start gap-2 border-b border-rose-100 bg-rose-50 px-5 py-4 text-sm text-rose-700"><AlertCircle size={17} className="mt-0.5 shrink-0"/>{loadError}</div>}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400"><tr><th className="px-5 py-3 font-semibold md:px-6">Student</th><th className="px-4 py-3 font-semibold">Specialization</th><th className="px-4 py-3 font-semibold">Admission year</th><th className="px-4 py-3 font-semibold">Batch</th><th className="px-5 py-3 font-semibold md:px-6">Enrolled</th></tr></thead>
+        <table className="w-full min-w-[920px] text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400"><tr><th className="px-5 py-3 font-semibold md:px-6">Student</th><th className="px-4 py-3 font-semibold">Domain</th><th className="px-4 py-3 font-semibold">Section</th><th className="px-4 py-3 font-semibold">Admission year</th><th className="px-4 py-3 font-semibold">Batch</th><th className="px-5 py-3 font-semibold md:px-6">Enrolled</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
-            {loading ? <tr><td colSpan={5} className="px-6 py-12 text-center text-sm text-slate-500">Loading authorized student records...</td></tr>
-              : students.length === 0 ? <tr><td colSpan={5} className="px-6 py-12 text-center"><p className="font-semibold text-slate-700">No students found</p><p className="mt-1 text-sm text-slate-500">{role === "placement_staff" ? "No students match these filters. Try changing the filters." : "Try changing the filters or invite students from the administrator workspace."}</p></td></tr>
+            {loading ? <tr><td colSpan={6} className="px-6 py-12 text-center text-sm text-slate-500">Loading authorized student records...</td></tr>
+              : students.length === 0 ? <tr><td colSpan={6} className="px-6 py-12 text-center"><p className="font-semibold text-slate-700">No students found</p><p className="mt-1 text-sm text-slate-500">{role === "placement_staff" ? "No students match these filters. Try changing the filters." : "Try changing the filters or invite students from the administrator workspace."}</p></td></tr>
               : students.map((student) => <tr key={student.id} className="hover:bg-slate-50/70">
                 <td className="px-5 py-4 md:px-6"><p className="font-semibold text-slate-800">{student.full_name}</p><p className="mt-1 text-xs text-slate-400">{student.email}</p></td>
                 <td className="px-4 py-4 text-slate-600">{student.specialization || "Not specified"}</td>
+                <td className="px-4 py-4">{canManage ? <select aria-label={`Set section for ${student.full_name}`} value={student.section ?? ""} disabled={studentSavingId === student.id} onChange={(event) => void handleStudentSectionChange(student.id, event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 disabled:opacity-60"><option value="">Not set</option><option value="A">A</option><option value="B">B</option><option value="IB">IB</option></select> : student.section ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{student.section}</span> : <span className="text-slate-400">—</span>}</td>
                 <td className="px-4 py-4 text-slate-600">{student.admission_year ?? "—"}</td>
                 <td className="px-4 py-4">{canManage ? <select aria-label={`Assign batch for ${student.full_name}`} value={student.batch_id ?? ""} disabled={studentSavingId === student.id || batches.length === 0} onChange={(event) => void handleStudentBatchChange(student.id, event.target.value)} className="max-w-48 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700 disabled:opacity-60"><option value="">No batch</option>{batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.name}</option>)}</select> : <span className="text-slate-600">{student.batch_id ? batchNameById.get(student.batch_id) || "Assigned batch" : "—"}</span>}</td>
                 <td className="px-5 py-4 text-xs text-slate-500 md:px-6">{new Date(student.created_at).toLocaleDateString()}</td>
