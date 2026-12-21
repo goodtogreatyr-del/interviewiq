@@ -85,6 +85,8 @@ export type Growth = {
   counts: { total: number; hr: number; domain: number };
   firstOverall: number | null;
   latestOverall: number | null;
+  // HR and Domain interviews are scored on different rubrics, so a change is only meaningful within one track
+  byTrack: Record<Track, { count: number; first: number | null; latest: number | null }>;
   skills: SkillGrowth[];
   strengths: SkillGrowth[];
   workOn: SkillGrowth[];
@@ -157,6 +159,11 @@ export function buildGrowth(reports: ReportInput[]): Growth {
   }));
   const overalls = interviews.filter((i) => i.overall !== null).map((i) => i.overall as number);
 
+  const perTrack = (track: Track) => {
+    const vals = interviews.filter((i) => i.track === track && i.overall !== null).map((i) => i.overall as number);
+    return { count: interviews.filter((i) => i.track === track).length, first: vals.length ? vals[0] : null, latest: vals.length ? vals[vals.length - 1] : null };
+  };
+
   const strengths = skills.filter((s) => s.latest >= STRONG_FROM).sort((a, b) => b.latest - a.latest).slice(0, 3);
   const workOn = skills
     .filter((s) => s.status === "repeated" || s.status === "needs_work" || s.latest < STRONG_FROM)
@@ -180,6 +187,7 @@ export function buildGrowth(reports: ReportInput[]): Growth {
     },
     firstOverall: overalls.length ? overalls[0] : null,
     latestOverall: overalls.length ? overalls[overalls.length - 1] : null,
+    byTrack: { HR: perTrack("HR"), DOMAIN: perTrack("DOMAIN") },
     skills,
     strengths,
     workOn,
