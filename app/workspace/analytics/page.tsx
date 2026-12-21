@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 type TypeScore = { interview_type: string; report_count: number; average_score: number | null };
 type CompetencyScore = { interview_type: "HR" | "DOMAIN"; competency: string; assessment_count: number; average_score: number | null };
-type GroupScore = { interview_type: string; specialization?: string; batch_name?: string; report_count: number; average_score: number | null };
+type GroupScore = { interview_type: string; specialization?: string; section?: string; batch_name?: string; report_count: number; average_score: number | null };
 type TrendPoint = { month: string; report_count: number; average_score: number | null };
 type AnalyticsRow = {
   student_count: number;
@@ -30,6 +30,7 @@ type AnalyticsRow = {
   interview_type_scores: TypeScore[];
   competency_scores: CompetencyScore[];
   specialization_scores: GroupScore[];
+  section_scores: GroupScore[];
   batch_scores: GroupScore[];
   monthly_trend: TrendPoint[];
 };
@@ -259,13 +260,23 @@ export default async function PlacementAnalyticsPage() {
 
         <div className="mt-6 grid gap-6 xl:grid-cols-2">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="font-bold text-slate-900">Specialization comparison by track</h2>
+            <h2 className="font-bold text-slate-900">Domain comparison by track</h2>
             <p className="mt-1 text-sm text-slate-500">Average saved score within each interview rubric; HR and Domain are not pooled.</p>
             {hasReports && analytics.specialization_scores?.length ? (
               <div className="mt-6 space-y-5">{analytics.specialization_scores.map((item) => (
                 <ScoreBar key={`${item.interview_type}-${item.specialization}`} label={`${item.interview_type === "HR" ? "HR" : "Domain"} · ${item.specialization ?? "Not specified"}`} score={item.average_score} note={`${Number(item.report_count).toLocaleString("en-IN")} reports`} />
               ))}</div>
-            ) : <EmptyPanel>Specialization comparisons will appear after the first assessment reports are saved.</EmptyPanel>}
+            ) : <EmptyPanel>Domain comparisons will appear after the first assessment reports are saved.</EmptyPanel>}
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="font-bold text-slate-900">Section comparison by track</h2>
+            <p className="mt-1 text-sm text-slate-500">Sections A, B and IB side by side. Students who enrolled before sections were collected show as “Not set”.</p>
+            {hasReports && analytics.section_scores?.length ? (
+              <div className="mt-6 space-y-5">{analytics.section_scores.map((item) => (
+                <ScoreBar key={`${item.interview_type}-${item.section}`} label={`${item.interview_type === "HR" ? "HR" : "Domain"} · Section ${item.section ?? "Not set"}`} score={item.average_score} note={`${Number(item.report_count).toLocaleString("en-IN")} reports`} />
+              ))}</div>
+            ) : <EmptyPanel>Section comparisons will appear once students with a section complete assessed interviews.</EmptyPanel>}
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
