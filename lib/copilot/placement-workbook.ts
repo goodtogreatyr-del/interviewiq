@@ -36,15 +36,15 @@ const rankCell = (rank: number | null, of: number, score: number | null): Workbo
 
 export function studentDetailsSheet(rows: StudentRow[]): WorkbookSheet {
   const header: WorkbookCell[] = [
-    "Batch", "Student", "Domain", "Industry track", "Domain score", "HR score", "Overall status", "Rank in domain", "Rank in industry",
+    "Batch", "Section", "Student", "Domain", "Industry track", "Domain score", "HR score", "Overall status", "Rank in domain", "Rank in industry",
     "Domain interviews", "Weakest Domain skill", "Weakest HR skill", "Target role", "Target company", "Last interview",
   ];
   const body: WorkbookCell[][] = rows.map((r) => [
-    r.batch, r.student, r.domain, r.industry, scoreCell(r.domainScore), scoreCell(r.hrScore), statusCell(r.status),
+    r.batch, r.section, r.student, r.domain, r.industry, scoreCell(r.domainScore), scoreCell(r.hrScore), statusCell(r.status),
     rankCell(r.domainRank, r.domainRankOf, r.domainScore), rankCell(r.industryRank, r.industryRankOf, r.domainScore),
     r.interviews, r.weakestDomain, r.weakestHr, r.targetRole, r.targetCompany, r.date,
   ]);
-  return { name: "Student Details", rows: [header, ...(body.length ? body : [["No assessed interviews yet", ...Array(14).fill("")]])], freezeColumns: 2 };
+  return { name: "Student Details", rows: [header, ...(body.length ? body : [["No assessed interviews yet", ...Array(15).fill("")]])], freezeColumns: 3 };
 }
 
 export function summarySheet(reports: CollegeReport[], analytics: Analytics, breakdown: SessionBreakdown, scope: string): WorkbookSheet {
@@ -103,6 +103,7 @@ export function summarySheet(reports: CollegeReport[], analytics: Analytics, bre
     }
     rows.push(blank);
   };
+  groupTable("By section (Domain interviews)", "Section", buildGroupSummary(reports, "DOMAIN", "section"));
   groupTable("By domain (Domain interviews)", "Domain", buildGroupSummary(reports, "DOMAIN", "domain"));
   groupTable("By industry track (Domain interviews)", "Industry track", buildGroupSummary(reports, "DOMAIN", "industry"));
 

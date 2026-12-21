@@ -73,7 +73,7 @@ export async function getMyInterviewSnapshot(context: CopilotContext) {
   const { supabase, user, collegeId } = context;
   const { data: profile, error: profileError } = await supabase
     .from("student_profiles")
-    .select("id, full_name, specialization, admission_year, batch_id")
+    .select("id, full_name, specialization, section, admission_year, batch_id")
     .eq("college_id", collegeId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -111,6 +111,7 @@ export async function getMyInterviewSnapshot(context: CopilotContext) {
     student: {
       name: profile.full_name,
       specialization: profile.specialization,
+      section: profile.section,
       admission_year: profile.admission_year,
     },
     totals: {
@@ -217,12 +218,12 @@ export async function rankStudents(
 
   const { data: profiles, error: profilesError } = await context.supabase
     .from("student_profiles")
-    .select("id, full_name, specialization, batch_id")
+    .select("id, full_name, specialization, section, batch_id")
     .eq("college_id", context.collegeId)
     .limit(1000);
 
   if (profilesError) throw new Error("Student records could not be loaded for your authorized scope.");
-  let visibleProfiles = (profiles ?? []) as Array<{ id: string; full_name: string; specialization: string | null; batch_id: string | null }>;
+  let visibleProfiles = (profiles ?? []) as Array<{ id: string; full_name: string; specialization: string | null; section: string | null; batch_id: string | null }>;
   if (args.specialization) visibleProfiles = visibleProfiles.filter((row) => row.specialization === args.specialization);
   const requestedTypes: Array<"HR" | "DOMAIN"> = args.interview_type ? [args.interview_type] : ["HR", "DOMAIN"];
   if (!visibleProfiles.length) {
@@ -281,6 +282,7 @@ export async function rankStudents(
         return {
           name: student.full_name,
           specialization: student.specialization,
+          section: student.section,
           report_count: ordered.length,
           metric_score: Math.round(score * 10) / 10,
           most_recent_report: ordered[0].date,
@@ -320,7 +322,7 @@ export async function getInterviewActivity(
 
   let query = context.supabase
     .from("interview_sessions")
-    .select("id, interview_type, status, started_at, completed_at, created_at, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(full_name, specialization, batch_id)")
+    .select("id, interview_type, status, started_at, completed_at, created_at, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(full_name, specialization, section, batch_id)")
     .eq("college_id", context.collegeId)
     .gte("created_at", since)
     .order("created_at", { ascending: false })
@@ -334,7 +336,7 @@ export async function getInterviewActivity(
   const rows = (sessions ?? []) as unknown as Array<{
     id: string; interview_type: string; status: string; started_at: string | null;
     completed_at: string | null; created_at: string; interview_context: Record<string, unknown> | null;
-    student_profiles: { full_name: string; specialization: string | null; batch_id: string | null } | Array<{ full_name: string; specialization: string | null; batch_id: string | null }>;
+    student_profiles: { full_name: string; specialization: string | null; section: string | null; batch_id: string | null } | Array<{ full_name: string; specialization: string | null; section: string | null; batch_id: string | null }>;
   }>;
   const ids = rows.map((row) => row.id);
   let reports: Array<{ interview_id: string; overall_score: number | null; created_at: string }> = [];
@@ -359,6 +361,7 @@ export async function getInterviewActivity(
       return {
         student_name: student?.full_name ?? "Student",
         specialization: student?.specialization ?? "Not specified",
+        section: student?.section ?? "Not set",
         batch: student?.batch_id ? batchNames.get(student.batch_id) ?? "Assigned batch" : "Unassigned",
         interview_type: row.interview_type,
         status: row.status,
