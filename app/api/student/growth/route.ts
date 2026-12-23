@@ -10,6 +10,7 @@ type Row = {
   created_at: string;
   overall_score: number | null;
   rubric_scores: Record<string, unknown> | null;
+  presence_scores: Record<string, unknown> | null;
   recommendations: unknown;
   interview_sessions: { interview_type: string; student_id: string } | { interview_type: string; student_id: string }[] | null;
 };
@@ -47,7 +48,7 @@ export async function GET() {
   // Explicit student/college filters plus RLS keep this limited to the signed-in student's own reports.
   const { data, error } = await supabase
     .from("assessment_reports")
-    .select("id, created_at, overall_score, rubric_scores, recommendations, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id)")
+    .select("id, created_at, overall_score, rubric_scores, presence_scores, recommendations, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id)")
     .eq("college_id", collegeId)
     .eq("interview_sessions.student_id", profile.id)
     .order("created_at", { ascending: true })
@@ -67,6 +68,7 @@ export async function GET() {
       track: session.interview_type as Track,
       overall_score: row.overall_score,
       rubric_scores: row.rubric_scores,
+      presence_scores: row.presence_scores,
       recommendations: row.recommendations,
     }];
   });
