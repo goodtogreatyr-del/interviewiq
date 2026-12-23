@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAppError } from "@/lib/errors";
 import { createHash } from "crypto";
 import { createClient } from "@/lib/supabase/server";
 
@@ -276,6 +277,13 @@ FAIRNESS AND ASSESSMENT BOUNDARIES
 Assess only relevant answer content and reasoning. Do not infer ability from accent, pronunciation, voice characteristics, gender, age, disability, ethnicity, socioeconomic status, educational institution, or personal background. Communication clarity must reflect whether ideas are understandable and organized, never accent or speech style. Do not score or provide a hiring recommendation during the live interview. This is a practice assessment, not an employment decision. Never claim that a report has been saved or submitted.`;
 
   try {
+    // Check the quota before paying OpenAI anything: the trigger would block the insert a moment later anyway.
+    const { data: quota } = await supabase.rpc("get_my_interview_quota");
+    const side = (quota as { domain?: { used: number; limit: number | null } } | null)?.domain;
+    if (side && side.limit !== null && side.used >= side.limit) {
+      return NextResponse.json({ error: `You have used all ${side.limit} Domain practice interviews. Ask your placement team if you need more.` }, { status: 403 });
+    }
+
     const response = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
       method: "POST",
       headers: {
@@ -293,12 +301,13 @@ Assess only relevant answer content and reasoning. Do not infer ability from acc
           audio: {
             input: {
               transcription: { model: "gpt-4o-mini-transcribe", language: "en" },
-              noise_reduction: { type: "far_field", strength: 1 },
+              // near_field suits the headset or phone-held mic students actually use; far_field was cutting
+              // quiet speakers. semantic_vad with low eagerness waits for the candidate to finish a thought,
+              // so a pause mid-answer no longer makes the interviewer talk over them.
+              noise_reduction: { type: "near_field" },
               turn_detection: {
-                type: "server_vad",
-                threshold: 0.65,
-                prefix_padding_ms: 300,
-                silence_duration_ms: 700,
+                type: "semantic_vad",
+                eagerness: "low",
                 create_response: true,
                 interrupt_response: true,
               },
@@ -313,7 +322,7 @@ Assess only relevant answer content and reasoning. Do not infer ability from acc
 
     const data = await response.json();
     if (!response.ok || typeof data.value !== "string") {
-      console.error("OpenAI Domain Realtime client secret error:", response.status, data);
+      await logAppError(supabase, "domain-interview-start", `OpenAI realtime error ${response.status}`, JSON.stringify(data).slice(0, 1000));
       return NextResponse.json({ error: "Could not start the domain interview. Please try again shortly." }, { status: 502 });
     }
 
@@ -330,8 +339,9 @@ Assess only relevant answer content and reasoning. Do not infer ability from acc
     });
 
     if (sessionError || !interviewId) {
-      console.error("Domain interview session creation failed:", sessionError);
-      return NextResponse.json({ error: "Your domain interview session could not be saved. Please try again." }, { status: 500 });
+      await logAppError(supabase, "domain-interview-start", "Session could not be created", sessionError?.message);
+      const quotaHit = sessionError?.message?.includes("practice interviews");
+      return NextResponse.json({ error: quotaHit ? sessionError!.message : "Your domain interview session could not be saved. Please try again." }, { status: quotaHit ? 403 : 500 });
     }
 
     return NextResponse.json({
@@ -346,7 +356,7 @@ Assess only relevant answer content and reasoning. Do not infer ability from acc
       targetCompany: targetCompany || null,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("Domain Realtime token creation failed:", error);
+    await logAppError(supabase, "domain-interview-start", error);
     return NextResponse.json({ error: "The domain voice interview service could not be reached." }, { status: 502 });
   }
 }
