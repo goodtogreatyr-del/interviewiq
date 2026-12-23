@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAppError } from "@/lib/errors";
 import { createHash } from "crypto";
 import { createClient } from "@/lib/supabase/server";
 
@@ -77,6 +78,13 @@ INTERVIEW CONDUCT
 Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do not give the candidate model answers or coaching during the interview. If an answer is vague, ask one neutral probing question. Do not infer ability from accent, voice characteristics, gender, disability, age, or background. Do not score the candidate or make hiring recommendations during the conversation. This is a practice interview, not a hiring decision. Never claim to save or submit a report.`;
 
   try {
+    // Check the quota before paying OpenAI anything: the trigger would block the insert a moment later anyway.
+    const { data: quota } = await supabase.rpc("get_my_interview_quota");
+    const side = (quota as { hr?: { used: number; limit: number | null } } | null)?.hr;
+    if (side && side.limit !== null && side.used >= side.limit) {
+      return NextResponse.json({ error: `You have used all ${side.limit} HR practice interviews. Ask your placement team if you need more.` }, { status: 403 });
+    }
+
     const response = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
       method: "POST",
       headers: {
@@ -94,12 +102,13 @@ Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do
           audio: {
             input: {
               transcription: { model: "gpt-4o-mini-transcribe", language: "en" },
-              noise_reduction: { type: "far_field", strength: 1 },
+              // near_field suits the headset or phone-held mic students actually use; far_field was cutting
+              // quiet speakers. semantic_vad with low eagerness waits for the candidate to finish a thought,
+              // so a pause mid-answer no longer makes the interviewer talk over them.
+              noise_reduction: { type: "near_field" },
               turn_detection: {
-                type: "server_vad",
-                threshold: 0.65,
-                prefix_padding_ms: 300,
-                silence_duration_ms: 700,
+                type: "semantic_vad",
+                eagerness: "low",
                 create_response: true,
                 interrupt_response: true,
               },
@@ -114,7 +123,7 @@ Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do
 
     const data = await response.json();
     if (!response.ok) {
-      console.error("OpenAI Realtime client secret error:", response.status, data);
+      await logAppError(supabase, "hr-interview-start", `OpenAI realtime error ${response.status}`, JSON.stringify(data).slice(0, 1000));
       return NextResponse.json({ error: "Could not start the voice interview. Please try again shortly." }, { status: 502 });
     }
 
@@ -122,8 +131,9 @@ Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do
       p_consent_policy_version: "student-interview-consent-v1",
     });
     if (sessionError || !interviewId) {
-      console.error("HR interview session creation failed:", sessionError);
-      return NextResponse.json({ error: "Your interview session could not be saved. Please try again." }, { status: 500 });
+      await logAppError(supabase, "hr-interview-start", "Session could not be created", sessionError?.message);
+      const quotaHit = sessionError?.message?.includes("practice interviews");
+      return NextResponse.json({ error: quotaHit ? sessionError!.message : "Your interview session could not be saved. Please try again." }, { status: quotaHit ? 403 : 500 });
     }
 
     return NextResponse.json({
@@ -133,7 +143,7 @@ Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do
       interviewId,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("Realtime token creation failed:", error);
+    await logAppError(supabase, "hr-interview-start", error);
     return NextResponse.json({ error: "The voice interview service could not be reached." }, { status: 502 });
   }
 }
