@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Activity, ArrowUpRight, BarChart3, BookOpen, CheckCircle2, Clock3, GraduationCap, ShieldCheck, Users, Video, TrendingUp} from "lucide-react";
+import { Activity, ArrowUpRight, BarChart3, BookOpen, CheckCircle2, Clock3, GraduationCap, ShieldCheck, Users, Video, TrendingUp, HeartPulse } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
 type Summary = {
@@ -35,6 +35,7 @@ const nav = [
   ["Analytics & reports", "/workspace/analytics", Activity],
   ["Improvement hub", "/workspace/improvement", TrendingUp],
   ["Interview tracks", "/workspace/tracks", BookOpen],
+  ["System health", "/workspace/health", HeartPulse],
 ] as const;
 
 function Metric({ label, value, note, icon: Icon }: { label: string; value: string | number; note: string; icon: React.ElementType }) {
