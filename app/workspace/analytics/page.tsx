@@ -12,6 +12,7 @@ import {
   Users,
   Video, HeartPulse } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { PRESENCE_LABELS } from "@/lib/interviews/presence";
 
 export const dynamic = "force-dynamic";
 
@@ -152,10 +153,12 @@ export default async function PlacementAnalyticsPage() {
   }
 
   const membership = memberships[0];
-  const [collegeResult, analyticsResult] = await Promise.all([
+  const [collegeResult, analyticsResult, presenceResult] = await Promise.all([
     supabase.from("colleges").select("name").eq("id", membership.college_id).maybeSingle(),
     supabase.rpc("get_placement_analytics", { p_college_id: membership.college_id }),
+    supabase.rpc("get_presence_analytics", { p_college_id: membership.college_id }),
   ]);
+  const presence = presenceResult.data as { video_reports: number; average: number | null; dimensions: Array<{ dimension: string; average_score: number }>; by_section: Array<{ label: string; count: number; average_score: number }>; by_domain: Array<{ label: string; count: number; average_score: number }>; by_batch: Array<{ label: string; count: number; average_score: number }> } | null;
 
   if (collegeResult.error || analyticsResult.error) {
     console.error("Placement analytics query failed", {
@@ -267,6 +270,36 @@ export default async function PlacementAnalyticsPage() {
                 <ScoreBar key={`${item.interview_type}-${item.specialization}`} label={`${item.interview_type === "HR" ? "HR" : "Domain"} · ${item.specialization ?? "Not specified"}`} score={item.average_score} note={`${Number(item.report_count).toLocaleString("en-IN")} reports`} />
               ))}</div>
             ) : <EmptyPanel>Domain comparisons will appear after the first assessment reports are saved.</EmptyPanel>}
+          </section>
+
+          <section className="rounded-2xl border border-violet-200 bg-white p-6 shadow-sm xl:col-span-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-bold text-slate-900">On-camera presence</h2>
+                <p className="mt-1 text-sm text-slate-500">From interviews where the student chose the camera. Still frames are reviewed and discarded; no video is stored.</p>
+              </div>
+              {presence?.average != null && <div className="text-right"><span className="text-3xl font-bold text-violet-700">{presence.average}</span><span className="text-sm text-slate-500"> / 100</span><p className="text-xs text-slate-400">{presence.video_reports} video {presence.video_reports === 1 ? "interview" : "interviews"}</p></div>}
+            </div>
+            {presence && presence.video_reports > 0 ? (
+              <div className="mt-6 grid gap-6 lg:grid-cols-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-800">Weakest presence skills first</h3>
+                  <div className="mt-4 space-y-5">{presence.dimensions.map((d) => (
+                    <ScoreBar key={d.dimension} label={PRESENCE_LABELS[d.dimension] ?? d.dimension} score={d.average_score} note="college average" />
+                  ))}</div>
+                </div>
+                <div className="space-y-6">
+                  {([["By section", presence.by_section], ["By domain", presence.by_domain], ["By batch", presence.by_batch]] as const).map(([title, rows]) => rows.length > 0 && (
+                    <div key={title}>
+                      <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+                      <ul className="mt-2 space-y-1.5">{rows.map((r) => (
+                        <li key={r.label} className="flex items-baseline justify-between gap-3 text-sm"><span className="text-slate-600">{r.label}</span><span className="font-semibold text-slate-900">{r.average_score}<span className="text-xs font-normal text-slate-400">/100 · {r.count}</span></span></li>
+                      ))}</ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : <EmptyPanel>No video interviews yet. Presence scores appear here once students practise with the camera on.</EmptyPanel>}
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
