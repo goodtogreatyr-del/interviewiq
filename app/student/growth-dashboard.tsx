@@ -170,6 +170,7 @@ export default function GrowthDashboard() {
   // Combined skills first (they are scored in both interviews), then HR, then Domain.
   const groups = {
     both: skills.filter((s) => s.tag === "HR + Domain"),
+    camera: skills.filter((s) => s.tag === "On camera"),
     hr: skills.filter((s) => s.tag === "HR"),
     domain: skills.filter((s) => s.tag === "Domain"),
   };
@@ -210,6 +211,7 @@ export default function GrowthDashboard() {
             <SkillGroup title="Both interviews" note="scored in HR and Domain" skills={groups.both} />
             <SkillGroup title="HR interview" note="how you come across" skills={groups.hr} />
             <SkillGroup title="Domain interview" note="your subject and business thinking" skills={groups.domain} />
+            <SkillGroup title="On camera" note="only from interviews where you used the camera" skills={groups.camera} />
             <ul className="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
               <li><span className="font-semibold text-rose-700">Still weak</span> = below 60 in that many interviews. <span className="font-semibold text-amber-700">Weak</span> = below 60 so far.</li>
               <li><span className="font-semibold text-sky-700">Improving</span> = going up. <span className="font-semibold text-emerald-700">Fixed</span> = was weak, now 70 or more. <span className="font-semibold text-emerald-700">Strong</span> = 70 or more.</li>

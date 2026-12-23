@@ -24,6 +24,7 @@ type Report = {
   interview_id: string;
   overall_score: number;
   rubric_scores: Record<string, number>;
+  presence_overall: number | null;
   feedback: string;
   strengths: string[];
   improvement_areas: string[];
@@ -203,7 +204,7 @@ export default function DomainReportHistory() {
                   <p className="mt-1 text-xs text-slate-500">{contextLabel(context)}</p>
                   <p className="mt-1 text-xs text-slate-400">{new Date(report.created_at).toLocaleString()}</p>
                 </div>
-                <div className="text-right"><p className="text-2xl font-bold text-indigo-700">{Math.round(Number(report.overall_score))}<span className="text-sm font-medium text-slate-400"> / 100</span></p><p className="text-xs text-slate-500">Practice indicator</p></div>
+                <div className="text-right"><p className="text-2xl font-bold text-indigo-700">{Math.round(Number(report.overall_score))}<span className="text-sm font-medium text-slate-400"> / 100</span></p><p className="text-xs text-slate-500">Practice indicator</p>{report.presence_overall != null && <p className="mt-1 text-xs font-semibold text-violet-700">On camera: {report.presence_overall}/100</p>}</div>
               </div>
               <p className="mt-3 text-sm leading-6 text-slate-700">{report.feedback}</p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
