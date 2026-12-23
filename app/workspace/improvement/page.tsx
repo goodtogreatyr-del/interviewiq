@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Activity, ArrowLeft, BarChart3, BookOpen, ClipboardList, GraduationCap, ShieldCheck, TrendingUp, Users, Video } from "lucide-react";
+import { Activity, ArrowLeft, BarChart3, BookOpen, ClipboardList, GraduationCap, ShieldCheck, TrendingUp, Users, Video, HeartPulse } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import {
   aggregateByGroup,
@@ -30,6 +30,7 @@ const nav = [
   ["Analytics & reports", "/workspace/analytics", Activity],
   ["Improvement hub", "/workspace/improvement", TrendingUp],
   ["Interview tracks", "/workspace/tracks", BookOpen],
+  ["System health", "/workspace/health", HeartPulse],
 ] as const;
 
 function AccessMessage({ title, message }: { title: string; message: string }) {
