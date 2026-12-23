@@ -26,7 +26,7 @@ export async function GET() {
   // RLS on assessment_reports limits student reads to reports for their own interviews.
   const { data: reports, error } = await supabase
     .from("assessment_reports")
-    .select("id, interview_id, overall_score, rubric_scores, feedback, strengths, improvement_areas, evidence, recommendations, assessment_version, created_at, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type)")
+    .select("id, interview_id, overall_score, rubric_scores, presence_scores, presence_overall, feedback, strengths, improvement_areas, evidence, recommendations, assessment_version, created_at, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type)")
     .eq("college_id", membership.college_id)
     .eq("interview_sessions.interview_type", "HR")
     .order("created_at", { ascending: false })
