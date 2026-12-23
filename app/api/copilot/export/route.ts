@@ -68,7 +68,7 @@ export async function POST(request: Request) {
       filename = "INTERVIEWIQ-placement-analysis.xlsx";
       const { data: reportData } = await auth.context.supabase
         .from("assessment_reports")
-        .select("created_at, overall_score, rubric_scores, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id, full_name, section))")
+        .select("created_at, overall_score, rubric_scores, presence_scores, presence_overall, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id, full_name, section))")
         .eq("college_id", auth.context.collegeId)
         .order("created_at", { ascending: false })
         .limit(2000);
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
       const batchNameById = new Map((batchData ?? []).map((b) => [b.id as string, b.name as string]));
       type SessionRel = { interview_type: string; student_id: string; interview_context: Record<string, unknown> | null; student_profiles: { batch_id: string | null; full_name: string | null; section: string | null } | { batch_id: string | null; full_name: string | null; section: string | null }[] | null };
       const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-      const collegeReports: CollegeReport[] = ((reportData ?? []) as unknown as Array<{ created_at: string; overall_score: number | null; rubric_scores: Record<string, unknown> | null; interview_sessions: SessionRel | SessionRel[] | null }>).flatMap((row) => {
+      const collegeReports: CollegeReport[] = ((reportData ?? []) as unknown as Array<{ created_at: string; overall_score: number | null; rubric_scores: Record<string, unknown> | null; presence_scores: Record<string, unknown> | null; presence_overall: number | null; interview_sessions: SessionRel | SessionRel[] | null }>).flatMap((row) => {
         const session = Array.isArray(row.interview_sessions) ? row.interview_sessions[0] : row.interview_sessions;
         if (!session || (session.interview_type !== "HR" && session.interview_type !== "DOMAIN")) return [];
         const profile = Array.isArray(session.student_profiles) ? session.student_profiles[0] : session.student_profiles;
@@ -93,6 +93,8 @@ export async function POST(request: Request) {
           domain: contextLabel(session.interview_context, "specialization"),
           industry: contextLabel(session.interview_context, "industry"),
           rubric_scores: row.rubric_scores,
+          presence_scores: row.presence_scores,
+          presence_overall: row.presence_overall,
           overall_score: row.overall_score,
         }];
       });
