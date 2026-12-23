@@ -13,6 +13,7 @@ export async function GET() {
     database: false,
     openai_key: Boolean(process.env.OPENAI_API_KEY),
     apify_token: Boolean(process.env.APIFY_TOKEN),
+    turn_relay: Boolean((process.env.TURN_URLS ?? process.env.NEXT_PUBLIC_TURN_URLS) && (process.env.TURN_USERNAME ?? process.env.NEXT_PUBLIC_TURN_USERNAME) && (process.env.TURN_CREDENTIAL ?? process.env.NEXT_PUBLIC_TURN_CREDENTIAL)),
   };
 
   if (url && key) {
@@ -28,6 +29,7 @@ export async function GET() {
     }
   }
 
+  // A missing TURN relay is not a fault: STUN handles most networks, so it does not make the app unhealthy.
   const healthy = checks.database && checks.openai_key;
   return NextResponse.json(
     { status: healthy ? "ok" : "degraded", checks, response_ms: Date.now() - started, time: new Date().toISOString() },
