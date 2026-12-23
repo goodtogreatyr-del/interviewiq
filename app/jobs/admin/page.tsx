@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import AdminClient from "./admin-client";
+import HealthPanel from "@/components/health-panel";
+import { getHealthSnapshot } from "@/lib/health/server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,11 @@ export default async function JobsAdminPage() {
 
   if (isLeader) await supabase.rpc("jobs_init"); // creates settings and the four actor slots on first visit
 
+  // The whole technical setup lives on this page, so system health and the tech helper belong here too.
+  const { data: ownMembership } = await supabase.from("college_memberships").select("college_id").eq("user_id", user.id).limit(1).maybeSingle();
+  const collegeId = (ownMembership?.college_id as string | undefined) ?? "";
+  const snapshot = collegeId ? await getHealthSnapshot(supabase, collegeId) : null;
+
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-4 py-8 md:px-10">
       <div className="mx-auto max-w-5xl">
@@ -30,6 +37,14 @@ export default async function JobsAdminPage() {
           {!isLeader && " You have view-only access."}
         </p>
         <AdminClient canEdit={isLeader} />
+
+        {snapshot && (
+          <section className="mt-12 border-t border-slate-200 pt-10">
+            <h2 className="text-xl font-extrabold tracking-tight text-slate-900">System health and tech help</h2>
+            <p className="mt-1 text-sm text-slate-500">Live status of the whole platform, the errors it recorded, and step-by-step fixes. Ask Techie Hustle whenever something looks wrong.</p>
+            <div className="mt-5"><HealthPanel snapshot={snapshot} collegeId={collegeId} canManage={isLeader} /></div>
+          </section>
+        )}
       </div>
     </main>
   );
