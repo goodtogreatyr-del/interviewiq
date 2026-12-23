@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAppError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -217,7 +218,7 @@ This is developmental practice feedback only, not a hiring recommendation or emp
 
     const result = await response.json();
     if (!response.ok) {
-      console.error("Domain assessment model error:", response.status, result);
+      await logAppError(supabase, "domain-assess", `Model error ${response.status}`, JSON.stringify(result).slice(0, 1000));
       return NextResponse.json({ error: "The assessment could not be generated right now. Please try again later." }, { status: 502 });
     }
 
@@ -283,13 +284,13 @@ This is developmental practice feedback only, not a hiring recommendation or emp
     });
 
     if (saveError || !reportId) {
-      console.error("Domain assessment report save failed:", saveError);
+      await logAppError(supabase, "domain-assess", "Report save failed", saveError?.message);
       return NextResponse.json({ error: "The assessment was generated but could not be saved. Please try again." }, { status: 500 });
     }
 
     return NextResponse.json({ reportId, assessment });
   } catch (error) {
-    console.error("Domain assessment generation failed:", error);
+    await logAppError(supabase, "domain-assess", error);
     return NextResponse.json({ error: "The domain assessment service could not be reached. Please try again." }, { status: 502 });
   }
 }
