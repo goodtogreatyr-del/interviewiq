@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAppError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -140,7 +141,7 @@ Use the eight rubric dimensions, each scored 0-100. Score conservatively and con
 
     const result = await response.json();
     if (!response.ok) {
-      console.error("HR assessment model error:", response.status, result);
+      await logAppError(supabase, "hr-assess", `Model error ${response.status}`, JSON.stringify(result).slice(0, 1000));
       return NextResponse.json({ error: "The assessment could not be generated right now. Please try again later." }, { status: 502 });
     }
 
@@ -180,13 +181,13 @@ Use the eight rubric dimensions, each scored 0-100. Score conservatively and con
     });
 
     if (saveError || !reportId) {
-      console.error("HR assessment report save failed:", saveError);
+      await logAppError(supabase, "hr-assess", "Report save failed", saveError?.message);
       return NextResponse.json({ error: "The assessment was generated but could not be saved. Please try again." }, { status: 500 });
     }
 
     return NextResponse.json({ reportId, assessment });
   } catch (error) {
-    console.error("HR assessment generation failed:", error);
+    await logAppError(supabase, "hr-assess", error);
     return NextResponse.json({ error: "The assessment service could not be reached. Please try again." }, { status: 502 });
   }
 }
