@@ -139,7 +139,7 @@ export default function DomainVoiceInterview({
       transcriptWritesRef.current = Promise.resolve();
       streamRef.current = stream;
 
-      const peer = createInterviewPeer();
+      const peer = createInterviewPeer(tokenData.iceServers);
       peerRef.current = peer;
       const remoteAudio = new Audio();
       remoteAudio.autoplay = true;

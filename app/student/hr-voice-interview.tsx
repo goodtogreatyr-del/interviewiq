@@ -90,7 +90,7 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
       setInterviewId(tokenData.interviewId);
       transcriptWritesRef.current = Promise.resolve();
       streamRef.current = stream;
-      const peer = createInterviewPeer();
+      const peer = createInterviewPeer(tokenData.iceServers);
       peerRef.current = peer;
       const audio = new Audio();
       audio.autoplay = true;
