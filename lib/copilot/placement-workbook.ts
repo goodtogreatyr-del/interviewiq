@@ -36,15 +36,15 @@ const rankCell = (rank: number | null, of: number, score: number | null): Workbo
 
 export function studentDetailsSheet(rows: StudentRow[]): WorkbookSheet {
   const header: WorkbookCell[] = [
-    "Batch", "Section", "Student", "Domain", "Industry track", "Domain score", "HR score", "Overall status", "Rank in domain", "Rank in industry",
+    "Batch", "Section", "Student", "Domain", "Industry track", "On-camera presence", "Domain score", "HR score", "Overall status", "Rank in domain", "Rank in industry",
     "Domain interviews", "Weakest Domain skill", "Weakest HR skill", "Target role", "Target company", "Last interview",
   ];
   const body: WorkbookCell[][] = rows.map((r) => [
-    r.batch, r.section, r.student, r.domain, r.industry, scoreCell(r.domainScore), scoreCell(r.hrScore), statusCell(r.status),
+    r.batch, r.section, r.student, r.domain, r.industry, r.presenceScore ?? "Not on camera", scoreCell(r.domainScore), scoreCell(r.hrScore), statusCell(r.status),
     rankCell(r.domainRank, r.domainRankOf, r.domainScore), rankCell(r.industryRank, r.industryRankOf, r.domainScore),
     r.interviews, r.weakestDomain, r.weakestHr, r.targetRole, r.targetCompany, r.date,
   ]);
-  return { name: "Student Details", rows: [header, ...(body.length ? body : [["No assessed interviews yet", ...Array(15).fill("")]])], freezeColumns: 3 };
+  return { name: "Student Details", rows: [header, ...(body.length ? body : [["No assessed interviews yet", ...Array(16).fill("")]])], freezeColumns: 3 };
 }
 
 export function summarySheet(reports: CollegeReport[], analytics: Analytics, breakdown: SessionBreakdown, scope: string): WorkbookSheet {
