@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import QuotaBanner from "./quota-banner";
 import { useState } from "react";
 import { ArrowLeft, BookOpen, BriefcaseBusiness, CheckCircle2, Clock3, GraduationCap, Sparkles } from "lucide-react";
 import HrVoiceInterview from "./hr-voice-interview";
@@ -133,6 +134,8 @@ export default function StudentPortal() {
           {showErrors && targetedProblem && <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{targetedProblem}</p>}
           <p className="mt-3 text-xs leading-5 text-slate-400">Your chosen domain, industry{practiceMode === "standard" ? "" : ", role and company"} are saved with this practice session so the assessment uses the correct context.</p>
         </section>}
+
+        <QuotaBanner track={track} />
 
         {track === "hr" ? <><HrVoiceInterview consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} specializationOther={specializationOther.trim()} industryOther={industryOther.trim()} practiceMode={practiceMode} targetRole={trimmedRole} targetCompany={trimmedCompany} jobDescription={trimmedJd} targetedReady={!targetedProblem} consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /><DomainReportHistory /></>}
 

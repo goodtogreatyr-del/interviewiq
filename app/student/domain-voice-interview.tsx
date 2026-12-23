@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CONNECTION_HELP, createInterviewPeer, waitForIceGathering } from "@/lib/interviews/webrtc";
 import { Mic, MicOff, PhoneOff, Volume2, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -138,7 +139,7 @@ export default function DomainVoiceInterview({
       transcriptWritesRef.current = Promise.resolve();
       streamRef.current = stream;
 
-      const peer = new RTCPeerConnection();
+      const peer = createInterviewPeer();
       peerRef.current = peer;
       const remoteAudio = new Audio();
       remoteAudio.autoplay = true;
@@ -166,13 +167,14 @@ export default function DomainVoiceInterview({
 
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
+      await waitForIceGathering(peer);
       const sdpResponse = await fetch("https://api.openai.com/v1/realtime/calls", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${tokenData.clientSecret}`,
           "Content-Type": "application/sdp",
         },
-        body: offer.sdp,
+        body: peer.localDescription?.sdp ?? offer.sdp,
       });
 
       if (!sdpResponse.ok) {
@@ -191,7 +193,7 @@ export default function DomainVoiceInterview({
 
       peer.onconnectionstatechange = () => {
         if (peer.connectionState === "failed" || peer.connectionState === "disconnected") {
-          setError("The voice connection was interrupted. End this session and retry when your connection is stable.");
+          setError(peer.connectionState === "failed" ? CONNECTION_HELP : "The voice connection was interrupted. End this session and retry when your connection is stable.");
         }
       };
     } catch (caught) {
