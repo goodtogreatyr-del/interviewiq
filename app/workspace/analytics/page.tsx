@@ -10,8 +10,7 @@ import {
   ShieldCheck,
   TrendingUp,
   Users,
-  Video,
-} from "lucide-react";
+  Video, HeartPulse } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +41,7 @@ const NAV = [
   ["Analytics & reports", "/workspace/analytics", Activity],
   ["Improvement hub", "/workspace/improvement", TrendingUp],
   ["Interview tracks", "/workspace/tracks", BookOpen],
+  ["System health", "/workspace/health", HeartPulse],
 ] as const;
 
 const COMPETENCY_LABELS: Record<string, string> = {
