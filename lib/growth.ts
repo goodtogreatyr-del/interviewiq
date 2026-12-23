@@ -59,6 +59,7 @@ export type ReportInput = {
   track: Track;
   overall_score: number | null;
   rubric_scores: Record<string, unknown> | null;
+  presence_scores?: Record<string, unknown> | null;
   recommendations?: unknown;
 };
 
@@ -114,6 +115,10 @@ export function classifySkill(series: number[]): { status: SkillStatus; weakCoun
   return { status: "steady", weakCount };
 }
 
+// Presence scores live beside the spoken-answer rubric, so they flow into the same growth view,
+// the same improvement hub and the same reports instead of sitting in a corner of their own.
+import { PRESENCE_LABELS } from "./interviews/presence";
+
 export function buildGrowth(reports: ReportInput[]): Growth {
   const sorted = [...reports].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const map = new Map<string, { label: string; tag: string; series: number[] }>();
@@ -130,6 +135,15 @@ export function buildGrowth(reports: ReportInput[]): Growth {
         tag: shared ? "HR + Domain" : report.track === "HR" ? "HR" : "Domain",
         series: [],
       };
+      entry.series.push(Math.round(value));
+      map.set(id, entry);
+    }
+
+    for (const [key, label] of Object.entries(PRESENCE_LABELS)) {
+      const value = num(report.presence_scores?.[key]);
+      if (value === null) continue;
+      const id = `presence:${key}`;
+      const entry = map.get(id) ?? { label, tag: "On camera", series: [] };
       entry.series.push(Math.round(value));
       map.set(id, entry);
     }
@@ -211,6 +225,8 @@ export type CollegeReport = {
   domain: string;
   industry: string;
   rubric_scores: Record<string, unknown> | null;
+  presence_scores?: Record<string, unknown> | null;
+  presence_overall?: number | null;
   overall_score: number | null;
   // Real, AI-written text from the student's assessment (used to build group action plans).
   improvementAreas?: string[];
@@ -252,12 +268,17 @@ export function aggregateByGroup(reports: CollegeReport[], track: Track, by: Gro
 
   const out: GroupStat[] = [];
   for (const [name, rows] of groups) {
-    const skills: SkillStat[] = Object.keys(labels).map((key) => {
-      const vals = rows.map((r) => num(r.rubric_scores?.[key])).filter((v): v is number => v !== null);
+    const statFor = (key: string, label: string, pick: (r: CollegeReport) => number | null): SkillStat => {
+      const vals = rows.map(pick).filter((v): v is number => v !== null);
       const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
       const weak = vals.filter((v) => v < WEAK_BELOW).length;
-      return { key, label: labels[key], avg: Math.round(avg), weakPct: vals.length ? Math.round((weak / vals.length) * 100) : 0, n: vals.length };
-    });
+      return { key, label, avg: Math.round(avg), weakPct: vals.length ? Math.round((weak / vals.length) * 100) : 0, n: vals.length };
+    };
+    const skills: SkillStat[] = [
+      ...Object.keys(labels).map((key) => statFor(key, labels[key], (r) => num(r.rubric_scores?.[key]))),
+      // presence counts as a skill of the group, so weak eye contact shows up in the faculty plan too
+      ...Object.entries(PRESENCE_LABELS).map(([key, label]) => statFor(`presence:${key}`, `${label} (on camera)`, (r) => num(r.presence_scores?.[key]))),
+    ].filter((s) => s.n > 0 || !s.key.startsWith("presence:"));
     const overalls = rows.map((r) => num(r.overall_score)).filter((v): v is number => v !== null);
     const students = new Set(rows.map((r) => r.studentId)).size;
     const actions = [...skills]
@@ -447,6 +468,7 @@ export type StudentRow = {
   industry: string;
   domainScore: number | null;
   hrScore: number | null;
+  presenceScore: number | null;
   status: OverallStatus;
   domainRank: number | null;
   domainRankOf: number;
@@ -525,6 +547,7 @@ export function buildStudentRows(reports: CollegeReport[]): StudentRow[] {
       industry: r.industry,
       domainScore,
       hrScore: hrRounded,
+      presenceScore: num(r.presence_overall) ?? (hr ? num(hr.presence_overall) : null),
       status: overallStatus([domainScore, hrRounded]),
       domainRank: d.rank,
       domainRankOf: d.of,
@@ -544,7 +567,7 @@ export function buildStudentRows(reports: CollegeReport[]): StudentRow[] {
     const hrRounded = hrScore === null ? null : Math.round(hrScore);
     rows.push({
       batch: hr.batch, section: hr.section || "Not set", student: hr.studentName || "Student", studentId: hr.studentId,
-      domain: "—", industry: "—", domainScore: null, hrScore: hrRounded, status: overallStatus([hrRounded]),
+      domain: "—", industry: "—", domainScore: null, hrScore: hrRounded, presenceScore: num(hr.presence_overall), status: overallStatus([hrRounded]),
       domainRank: null, domainRankOf: 0, industryRank: null, industryRankOf: 0, interviews: 0,
       weakestDomain: "", weakestHr: weakestSkill(hr.rubric_scores, "HR"),
       targetRole: hr.targetRole ?? "", targetCompany: hr.targetCompany ?? "", date: hr.created_at.slice(0, 10),
