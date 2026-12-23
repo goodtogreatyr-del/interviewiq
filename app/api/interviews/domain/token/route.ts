@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { serverIceServers } from "@/lib/interviews/webrtc";
 import { logAppError } from "@/lib/errors";
 import { createHash } from "crypto";
 import { createClient } from "@/lib/supabase/server";
@@ -345,6 +346,7 @@ Assess only relevant answer content and reasoning. Do not infer ability from acc
     }
 
     return NextResponse.json({
+      iceServers: serverIceServers(),
       clientSecret: data.value,
       expiresAt: data.expires_at,
       studentName: profile.full_name,
