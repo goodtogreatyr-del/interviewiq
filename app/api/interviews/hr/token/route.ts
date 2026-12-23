@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { serverIceServers } from "@/lib/interviews/webrtc";
 import { logAppError } from "@/lib/errors";
 import { createHash } from "crypto";
 import { createClient } from "@/lib/supabase/server";
@@ -137,6 +138,7 @@ Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do
     }
 
     return NextResponse.json({
+      iceServers: serverIceServers(),
       clientSecret: data.value,
       expiresAt: data.expires_at,
       studentName: profile.full_name,
