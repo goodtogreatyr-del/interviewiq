@@ -18,9 +18,11 @@ export async function GET() {
   if (url && key) {
     try {
       const supabase = createSupabaseClient(url, key, { auth: { persistSession: false } });
-      // colleges is readable only behind RLS, so an empty result still proves the database answered.
+      // colleges is protected, so a signed-out read is refused. A refusal still proves the database answered;
+      // only a transport failure or a missing table means it is actually down.
       const { error } = await supabase.from("colleges").select("id").limit(1);
-      checks.database = !error;
+      const answered = !error || ["42501", "PGRST301", "PGRST116"].includes(error.code ?? "") || /permission denied|JWT|row-level security/i.test(error.message ?? "");
+      checks.database = answered;
     } catch {
       checks.database = false;
     }
