@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { startFrameCapture, type CaptureMode, type FrameCapture } from "@/lib/interviews/camera";
+import { mediaErrorMessage, startFrameCapture, type CaptureMode, type FrameCapture } from "@/lib/interviews/camera";
 import PresenceBlock from "./presence-block";
 import { CONNECTION_HELP, createInterviewPeer, waitForIceGathering } from "@/lib/interviews/webrtc";
 import { Mic, MicOff, PhoneOff, Volume2, Sparkles } from "lucide-react";
@@ -70,6 +70,7 @@ export default function DomainVoiceInterview({
 
   const [cameraMode, setCameraMode] = useState<"off" | CaptureMode>("off");
   const [videoPolicy, setVideoPolicy] = useState<string>("student_choice");
+  const [cameraTest, setCameraTest] = useState<"idle" | "checking" | "ok" | "failed">("idle");
   const [presence, setPresence] = useState<{ scores: Record<string, number>; overall: number; observations: string[]; improvements: string[] } | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const captureRef = useRef<FrameCapture | null>(null);
@@ -117,6 +118,20 @@ export default function DomainVoiceInterview({
       if (mode === "audio_only") setCameraMode("off");
     });
   }, []);
+
+  // Students can check the camera before spending one of their interviews on a blocked permission.
+  async function testCamera() {
+    setCameraTest("checking");
+    try {
+      const test = await navigator.mediaDevices.getUserMedia({ video: true });
+      const video = videoRef.current;
+      if (video) { video.srcObject = test; video.muted = true; await video.play().catch(() => {}); }
+      window.setTimeout(() => { test.getTracks().forEach((t) => t.stop()); if (video) video.srcObject = null; setCameraTest("ok"); }, 4000);
+    } catch (caught) {
+      setCameraTest("failed");
+      setError(mediaErrorMessage(caught, true));
+    }
+  }
 
   async function startInterview() {
     if (!targetedReady) {
@@ -362,6 +377,15 @@ export default function DomainVoiceInterview({
                 </button>
               ))}
           </div>
+          {cameraMode !== "off" && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => void testCamera()} disabled={cameraTest === "checking"} className="rounded-lg border border-violet-300 px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-60">
+                {cameraTest === "checking" ? "Checking the camera…" : "Test my camera first"}
+              </button>
+              {cameraTest === "ok" && <span className="text-xs font-semibold text-emerald-700">Camera works. You are ready to start.</span>}
+              {cameraTest === "failed" && <span className="text-xs font-semibold text-rose-700">Camera is blocked. See the message below.</span>}
+            </div>
+          )}
           {cameraMode !== "off" && <p className="mt-3 rounded-xl bg-violet-50 p-3 text-xs leading-5 text-violet-900">Your video is never recorded, uploaded or saved. The app takes still pictures while you speak, uses them once for presence feedback, and discards them. Only the scores are kept. Press start to allow the camera.</p>}
         </div>
       )}
@@ -372,7 +396,7 @@ export default function DomainVoiceInterview({
         <button onClick={endInterview} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white"><PhoneOff size={17} /> End interview</button>
         <span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17} /> Work through each question naturally; you can interrupt the interviewer.</span>
       </div>}
-      <video ref={videoRef} playsInline muted className={`mt-5 w-56 rounded-xl border border-slate-200 bg-slate-900 ${cameraMode !== "off" && (status === "live" || status === "connecting") ? "" : "hidden"}`} />
+      <video ref={videoRef} playsInline muted className={`mt-5 w-56 rounded-xl border border-slate-200 bg-slate-900 ${cameraMode !== "off" && (status === "live" || status === "connecting" || cameraTest === "checking") ? "" : "hidden"}`} />
       {status === "ending" && <p className="mt-5 text-sm text-slate-600">Saving transcript entries and completing your domain interview…</p>}
       {status === "ended" && <div className="mt-5">
         <p className="text-sm text-slate-600">Your domain interview has ended. Generate your practice assessment when ready.</p>

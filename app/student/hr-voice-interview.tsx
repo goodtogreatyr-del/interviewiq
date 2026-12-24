@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { startFrameCapture, type CaptureMode, type FrameCapture } from "@/lib/interviews/camera";
+import { mediaErrorMessage, startFrameCapture, type CaptureMode, type FrameCapture } from "@/lib/interviews/camera";
 import PresenceBlock from "./presence-block";
 import { CONNECTION_HELP, createInterviewPeer, waitForIceGathering } from "@/lib/interviews/webrtc";
 import { Mic, MicOff, PhoneOff, Volume2, Sparkles } from "lucide-react";
@@ -39,6 +39,7 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [cameraMode, setCameraMode] = useState<"off" | CaptureMode>("off");
   const [videoPolicy, setVideoPolicy] = useState<string>("student_choice");
+  const [cameraTest, setCameraTest] = useState<"idle" | "checking" | "ok" | "failed">("idle");
   const [presence, setPresence] = useState<{ scores: Record<string, number>; overall: number; observations: string[]; improvements: string[] } | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const captureRef = useRef<FrameCapture | null>(null);
@@ -81,6 +82,20 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
       if (mode === "audio_only") setCameraMode("off");
     });
   }, []);
+
+  // Students can check the camera before spending one of their interviews on a blocked permission.
+  async function testCamera() {
+    setCameraTest("checking");
+    try {
+      const test = await navigator.mediaDevices.getUserMedia({ video: true });
+      const video = videoRef.current;
+      if (video) { video.srcObject = test; video.muted = true; await video.play().catch(() => {}); }
+      window.setTimeout(() => { test.getTracks().forEach((t) => t.stop()); if (video) video.srcObject = null; setCameraTest("ok"); }, 4000);
+    } catch (caught) {
+      setCameraTest("failed");
+      setError(mediaErrorMessage(caught, true));
+    }
+  }
 
   async function startInterview() {
     setError("");
@@ -162,8 +177,13 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
         }
       };
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Unable to start the interview.";
-      setError(message);
+      const cameraWasOn = cameraMode !== "off";
+      const blocked = (caught as { name?: string } | null)?.name === "NotAllowedError" || /permission denied|not allowed|not found|notfound/i.test(caught instanceof Error ? caught.message : "");
+      // A blocked or missing camera should not cost the student their interview: offer voice only.
+      setError(cameraWasOn && blocked
+        ? `${mediaErrorMessage(caught, true)} You can also pick Voice only and start straight away.`
+        : mediaErrorMessage(caught, cameraWasOn));
+      if (cameraWasOn && blocked) setCameraMode("off");
       streamRef.current?.getTracks().forEach((track) => track.stop());
       peerRef.current?.close();
       setStatus("idle");
@@ -274,13 +294,22 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
                 </button>
               ))}
           </div>
+          {cameraMode !== "off" && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => void testCamera()} disabled={cameraTest === "checking"} className="rounded-lg border border-violet-300 px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-60">
+                {cameraTest === "checking" ? "Checking the camera…" : "Test my camera first"}
+              </button>
+              {cameraTest === "ok" && <span className="text-xs font-semibold text-emerald-700">Camera works. You are ready to start.</span>}
+              {cameraTest === "failed" && <span className="text-xs font-semibold text-rose-700">Camera is blocked. See the message below.</span>}
+            </div>
+          )}
           {cameraMode !== "off" && <p className="mt-3 rounded-xl bg-violet-50 p-3 text-xs leading-5 text-violet-900">Your video is never recorded, uploaded or saved. The app takes still pictures while you speak, uses them once for presence feedback, and discards them. Only the scores are kept. Press start to allow the camera.</p>}
         </div>
       )}
       {status === "idle" && <button onClick={() => { if (!consentAccepted) { onBlockedStart?.(); return; } void startInterview(); }} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"><Mic size={17}/> {cameraMode !== "off" ? "Allow camera & microphone, start HR interview" : "Allow microphone & start HR interview"}</button>}
       {status === "connecting" && <div role="status" aria-live="polite" className="mt-5 flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4"><span className="mt-1.5 h-3 w-3 shrink-0 animate-pulse rounded-full bg-indigo-500" /><div><p className="text-sm font-semibold text-indigo-900">Hang on, your interview is starting in a few seconds…</p><p className="mt-1 text-sm leading-5 text-indigo-800">Allow microphone access if your browser asks. When the interviewer greets you, answer naturally.</p></div></div>}
       {status === "live" && <div className="mt-5 flex flex-wrap gap-3"><button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17}/> : <Mic size={17}/>} {muted ? "Unmute microphone" : "Mute microphone"}</button><button onClick={endInterview} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white"><PhoneOff size={17}/> End interview</button><span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17}/> Speak naturally; you can interrupt the interviewer.</span></div>}
-      <video ref={videoRef} playsInline muted className={`mt-5 w-56 rounded-xl border border-slate-200 bg-slate-900 ${cameraMode !== "off" && (status === "live" || status === "connecting") ? "" : "hidden"}`} />
+      <video ref={videoRef} playsInline muted className={`mt-5 w-56 rounded-xl border border-slate-200 bg-slate-900 ${cameraMode !== "off" && (status === "live" || status === "connecting" || cameraTest === "checking") ? "" : "hidden"}`} />
       {status === "ending" && <p className="mt-5 text-sm text-slate-600">Saving the final transcript entries and completing your interview…</p>}
       {status === "ended" && <div className="mt-5"><p className="text-sm text-slate-600">Your interview has ended. The transcript save has been processed. Generate your practice assessment when ready.</p><div className="mt-4 flex flex-wrap gap-3"><button onClick={generateAssessment} disabled={assessing || !!assessment} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Sparkles size={17}/>{assessing ? "Generating assessment…" : assessment ? "Assessment generated" : "Generate my HR assessment"}</button><button onClick={startAnotherInterview} disabled={assessing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Start another interview</button></div></div>}
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
