@@ -16,7 +16,7 @@ const GENERAL: Record<string, string[]> = {
   other: ["Excel", "Data analysis", "Reporting", "Project coordination", "Customer service", "Presentation skills", "Communication skills", "Problem solving", "Teamwork"],
 };
 // too general to help a resume, or not a skill
-const SKIP = new Set(["digital", "media", "office", "development", "executive", "management", "marketing", "sales", "finance", "operations", "business", "company", "client", "clients", "work", "manager", "hindi", "english", "graduate", "mba", "fresher", "freshers", "job", "hr", "male", "female", "walk in", "walkin", "immediate joiner"]);
+const SKIP = new Set(["digital", "media", "office", "development", "executive", "management", "marketing", "sales", "finance", "operations", "business", "company", "client", "clients", "work", "manager", "hindi", "english", "graduate", "mba", "fresher", "freshers", "job", "hr", "male", "female", "walk in", "walkin", "immediate joiner", "field", "brand", "email", "media marketing", "campaign", "campaigns", "social", "promotion", "online", "market", "service", "customer", "product", "project", "team", "artificial intelligence", "it", "bpo", "good", "basic"]);
 
 // What employers ask for in this role, counted from the jobs on our own board.
 export async function roleKeywords(supabase: Client, role: string): Promise<RoleKeywords> {
@@ -34,6 +34,8 @@ export async function roleKeywords(supabase: Client, role: string): Promise<Role
     }
   }
   const ranked = [...seen.values()].filter((x) => x.n >= 2).sort((a, b) => b.n - a.n || a.text.localeCompare(b.text));
-  if ((data?.length ?? 0) >= 8 && ranked.length >= 6) return { words: ranked.slice(0, 16).map((x) => x.text), jobs: data!.length };
+  // "Social media" adds nothing next to "Social media marketing"
+  const kept = ranked.filter((x) => !ranked.some((y) => y !== x && ` ${y.text.toLowerCase()} `.includes(` ${x.text.toLowerCase()} `)));
+  if ((data?.length ?? 0) >= 8 && kept.length >= 6) return { words: kept.slice(0, 16).map((x) => x.text), jobs: data!.length };
   return { words: GENERAL[categorize(role, [])] ?? GENERAL.other, jobs: 0 };
 }

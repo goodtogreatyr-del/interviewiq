@@ -33,6 +33,8 @@ source_text: the complete plain text of the old resume, copied word for word.
 Truth comes first:
 - Use only facts that are in the old resume. Never add an employer, job, project, tool, skill, certificate, result, date or number that is not there. Leave a field empty when the old resume does not give it.
 - Never make a duty bigger than it was, and never turn helping into leading.
+- Keep the meaning of every number exactly. "1,200 people came to the fest" stays a fact about the fest; it must not become "attracted 1,200 people". Never claim that the student caused a result unless the old resume says so.
+- Do not name a skill or a kind of work in the summary that the old resume does not show.
 - Use an employer word only where the old resume already shows that the student did or knows it, for example "handled Instagram page" may become "social media marketing". Do not force words in, and do not repeat one more than twice.
 
 Writing:
@@ -105,7 +107,7 @@ export async function POST(request: Request) {
     const all = linesOf(checked.content).map((l) => l.text).join("\n");
     const missing = [...checked.unproven, ...keywords.words.filter((w) => !knownIn(w, all))].filter((w, i, a) => a.findIndex((x) => x.toLowerCase() === w.toLowerCase()) === i).slice(0, 14);
     return NextResponse.json({
-      role, content: checked.content, numbers: checked.numbers, found: keywords.words.filter((w) => knownIn(w, all)), missing, jobs: keywords.jobs,
+      role, content: checked.content, numbers: checked.numbers, found: keywords.words.filter((w) => knownIn(w, all) && !missing.includes(w)), missing, jobs: keywords.jobs,
       changes: (made.changes as Array<{ before: string; after: string }>).filter((c) => c.before.trim() && c.after.trim() && c.before.trim() !== c.after.trim()).slice(0, 10),
     });
   } catch (e) {
