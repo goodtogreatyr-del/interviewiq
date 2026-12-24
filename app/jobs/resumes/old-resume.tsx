@@ -1,29 +1,33 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, CheckCircle2, FileUp, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import RolePicker from "./role-picker";
-import { linesOf, skillList, type ResumeContent } from "@/lib/resume/content";
+import { linesOf, sameRole, skillList, type ResumeContent } from "@/lib/resume/content";
 
 type Made = { role: string; content: ResumeContent; numbers: string[]; found: string[]; missing: string[]; jobs: number; changes: Array<{ before: string; after: string }> };
 type Mine = { id: string; role: string };
 const field = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
 
 // Old resume in, ATS-friendly resume out. The student sees every change and saves it only if it is right.
-export default function OldResume({ mine, recent, studentId, collegeId, startRole, tail, onClose }: { mine: Mine[]; recent: string[]; studentId: string; collegeId: string; startRole: string; tail: string; onClose: () => void }) {
+// With `copyFrom` it starts at once: a saved resume is rewritten for the new role (used by "Copy for another role").
+export default function OldResume({ mine, recent, studentId, collegeId, startRole, tail, onClose, copyFrom, onPlainCopy }: { mine: Mine[]; recent: string[]; studentId: string; collegeId: string; startRole: string; tail: string; onClose: () => void; copyFrom?: string; onPlainCopy?: () => void }) {
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
   const [role, setRole] = useState(startRole);
-  const [way, setWay] = useState<"file" | "text" | "saved">("file");
+  const [way, setWay] = useState<"file" | "text" | "saved">(copyFrom ? "saved" : "file");
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
-  const [saved, setSaved] = useState(mine[0]?.id ?? "");
+  const [saved, setSaved] = useState(copyFrom ?? mine[0]?.id ?? "");
   const [busy, setBusy] = useState<"make" | "save" | null>(null);
   const [error, setError] = useState("");
   const [made, setMade] = useState<Made | null>(null);
   const [known, setKnown] = useState<string[]>([]);
+  const started = useRef(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (copyFrom && !started.current) { started.current = true; void make(); } }, []);
 
   function pick(f: File | undefined) {
     if (!f) return;
@@ -46,7 +50,7 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
     } catch { setError("The connection was lost. Please try again."); }
     setBusy(null);
   }
-  const same = made ? mine.find((r) => r.role.trim().toLowerCase() === made.role.toLowerCase()) : undefined;
+  const same = made ? mine.find((r) => sameRole(r.role, made.role)) : undefined;
   async function save() {
     if (!made) return;
     setBusy("save"); setError("");
@@ -78,9 +82,10 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
               </div>
             )}
             {way === "text" && <textarea aria-label="Text of your old resume" value={text} onChange={(e) => setText(e.target.value)} maxLength={20000} rows={9} placeholder="Copy everything from your old resume and paste it here" className={`${field} mt-3 font-normal`} />}
+            {way === "saved" && <p className="mt-3 text-sm text-slate-600">We keep your facts and rewrite the summary, the points and the skills for the role above.</p>}
             {way === "saved" && <select aria-label="Saved resume" value={saved} onChange={(e) => setSaved(e.target.value)} className={`${field} mt-3 sm:max-w-md`}>{mine.map((r) => <option key={r.id} value={r.id}>{r.role}</option>)}</select>}
           </fieldset>
-          {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+          {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}{onPlainCopy && way === "saved" && <> <button type="button" onClick={onPlainCopy} className="font-semibold underline">Copy it as it is and change it myself</button></>}</p>}
           <button disabled={busy !== null} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-70">{busy ? <><Loader2 size={16} className="animate-spin" /> Rewriting, this takes about a minute</> : "Make it ATS-friendly"}</button>
           <p className="mt-3 text-xs leading-5 text-slate-500">OpenAI reads your old resume to write the new one. We do not keep the old file.</p>
         </form>

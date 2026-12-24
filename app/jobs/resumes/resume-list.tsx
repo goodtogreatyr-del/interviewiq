@@ -22,14 +22,17 @@ export default function ResumeList({ resumes, recent, start, studentId, collegeI
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<string | null>(null);
+  const [tailor, setTailor] = useState<{ role: string; from: string } | null>(null);
   const tail = back ? `?back=${encodeURIComponent(back)}` : "";
   const same = resumes.find((r) => r.role.trim().toLowerCase() === role.trim().toLowerCase());
 
-  async function create() {
+  async function create(plain = false) {
     const name = role.replace(/\s+/g, " ").trim();
     if (name.length < 2) { setError("Write the role first, for example Marketing Executive."); return; }
     if (same) { router.push(`/jobs/resumes/${same.id}${tail}`); return; }
-    setBusy(true); setError("");
+    // a copy of another role's resume is rewritten for this role, not copied word for word
+    if (from && !plain) { setError(""); setTailor({ role: name, from }); return; }
+    setBusy(true); setError(""); setTailor(null);
     const content = resumes.find((r) => r.id === from)?.content ?? start;
     const { data, error: failed } = await createClient().from("student_resumes").insert({ student_id: studentId, college_id: collegeId, target_role: name, content }).select("id").single();
     if (failed || !data) { setBusy(false); setError(failed?.message.includes("up to 12") ? failed.message : "The resume could not be created. Check your internet and try again."); return; }
@@ -46,25 +49,26 @@ export default function ResumeList({ resumes, recent, start, studentId, collegeI
     <div className="space-y-4">
       {back && <Link href={back} className="inline-block text-sm font-semibold text-indigo-700">← Back to the job you were applying to</Link>}
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-      {old && <OldResume recent={recent} mine={resumes.map((r) => ({ id: r.id, role: r.role }))} studentId={studentId} collegeId={collegeId} startRole={askedRole || recent[0] || ""} tail={tail} onClose={() => setOld(false)} />}
-      {!old && (
+      {tailor && <OldResume key={`${tailor.from}|${tailor.role}`} recent={recent} mine={resumes.map((r) => ({ id: r.id, role: r.role }))} studentId={studentId} collegeId={collegeId} startRole={tailor.role} tail={tail} copyFrom={tailor.from} onPlainCopy={() => void create(true)} onClose={() => setTailor(null)} />}
+      {old && !tailor && <OldResume recent={recent} mine={resumes.map((r) => ({ id: r.id, role: r.role }))} studentId={studentId} collegeId={collegeId} startRole={askedRole || recent[0] || ""} tail={tail} onClose={() => setOld(false)} />}
+      {!old && !tailor && (
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => { setOld(true); setError(""); }} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white"><FileUp size={16} /> Change my old resume</button>
           {!making && <button type="button" onClick={() => setMaking(true)} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700"><Plus size={16} /> New resume for another role</button>}
         </div>
       )}
-      {!old && making && (
+      {!old && !tailor && making && (
         <form onSubmit={(e) => { e.preventDefault(); void create(); }} className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6">
           <h2 className="font-bold text-slate-900">{resumes.length ? "New resume" : "Or write a new one step by step"}</h2>
           <RolePicker key={pickerKey} recent={recent} value={role} onChange={setRole} />
           {resumes.length > 0 && !same && (
             <label className="mt-4 block text-sm font-semibold text-slate-700">Start from
               <select value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium sm:max-w-md">{resumes.map((r) => <option key={r.id} value={r.id}>A copy of my {r.role} resume</option>)}<option value="">An empty resume</option></select>
-              {from && <span className="mt-1 block text-xs font-normal text-slate-500">Your details are copied. You only change the summary, the skills and the points that matter for this role.</span>}
+              {from && <span className="mt-1 block text-xs font-normal text-slate-500">Your facts are kept. The summary, the points and the skills are rewritten for this role, and you check them before saving.</span>}
             </label>
           )}
           {same && <p className="mt-3 text-sm text-slate-600">You already have a resume for this role.</p>}
-          <div className="mt-5 flex gap-2"><button disabled={busy} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Creating…" : same ? "Open it" : "Continue"}</button>{resumes.length > 0 && <button type="button" onClick={() => setMaking(false)} className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>}</div>
+          <div className="mt-5 flex gap-2"><button disabled={busy} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Creating…" : same ? "Open it" : from ? "Rewrite it for this role" : "Continue"}</button>{resumes.length > 0 && <button type="button" onClick={() => setMaking(false)} className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>}</div>
         </form>
       )}
 
@@ -81,7 +85,7 @@ export default function ResumeList({ resumes, recent, start, studentId, collegeI
                   <Link href={`/jobs/resumes/${r.id}${tail}`} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white"><Pencil size={14} /> Edit</Link>
                   <a href={`/api/resumes/${r.id}?format=pdf`} className={small}><Download size={14} /> PDF</a>
                   <a href={`/api/resumes/${r.id}?format=docx`} className={small}><Download size={14} /> Word</a>
-                  <button type="button" onClick={() => { const next = recent.find((x) => x.toLowerCase() !== r.role.toLowerCase()) ?? ""; setFrom(r.id); setRole(next); setPickerKey((n) => n + 1); setOld(false); setMaking(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={small}><Copy size={14} /> Copy for another role</button>
+                  <button type="button" onClick={() => { const next = recent.find((x) => x.toLowerCase() !== r.role.toLowerCase()) ?? ""; setFrom(r.id); setRole(next); setPickerKey((n) => n + 1); setOld(false); setTailor(null); setMaking(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={small}><Copy size={14} /> Copy for another role</button>
                   <button type="button" aria-label={`Delete ${r.role} resume`} onClick={() => setRemoving(r.id)} className={`${small} text-red-700`}><Trash2 size={14} /></button>
                 </div>
               )}
