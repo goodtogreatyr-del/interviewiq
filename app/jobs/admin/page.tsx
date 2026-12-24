@@ -8,6 +8,19 @@ import { getHealthSnapshot } from "@/lib/health/server";
 
 export const dynamic = "force-dynamic";
 
+// Asks OpenAI whether this account may use the full-video model. Looking a model up is free.
+async function deepModelReady(): Promise<boolean | null> {
+  if (!process.env.OPENAI_API_KEY) return false;
+  try {
+    const response = await fetch("https://api.openai.com/v1/models/gpt-6.3-astra", {
+      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, cache: "no-store", signal: AbortSignal.timeout(5000),
+    });
+    return response.ok ? true : response.status === 404 || response.status === 403 ? false : null;
+  } catch {
+    return null;
+  }
+}
+
 export default async function JobsAdminPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -25,6 +38,8 @@ export default async function JobsAdminPage() {
   const collegeId = (ownMembership?.college_id as string | undefined) ?? "";
   const snapshot = collegeId ? await getHealthSnapshot(supabase, collegeId) : null;
 
+  const deepReady = await deepModelReady();
+
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-4 py-8 md:px-10">
       <div className="mx-auto max-w-5xl">
@@ -39,7 +54,7 @@ export default async function JobsAdminPage() {
         </p>
         <AdminClient canEdit={isLeader} />
 
-        {collegeId && <VideoAccessPanel collegeId={collegeId} canEdit={isLeader} />}
+        {collegeId && <VideoAccessPanel collegeId={collegeId} canEdit={isLeader} deepReady={deepReady} />}
 
         {snapshot && (
           <section className="mt-12 border-t border-slate-200 pt-10">

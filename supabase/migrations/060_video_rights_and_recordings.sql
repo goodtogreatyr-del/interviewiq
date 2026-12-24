@@ -261,7 +261,7 @@ begin
     raise exception 'Video interview not found';
   end if;
   if p_mime not in ('video/webm', 'video/mp4')
-     or p_path <> v_session.college_id || '/' || v_session.student_id || '/' || v_session.id || case p_mime when 'video/mp4' then '.mp4' else '.webm' end then
+     or p_path <> v_session.college_id || '/' || v_session.student_id || '/' || v_session.id || (case p_mime when 'video/mp4' then '.mp4' else '.webm' end) then
     raise exception 'Unexpected recording path';
   end if;
   select o.created_at, coalesce((o.metadata ->> 'size')::bigint, 0) as size into v_object

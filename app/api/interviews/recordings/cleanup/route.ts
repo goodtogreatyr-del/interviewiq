@@ -12,7 +12,11 @@ export async function GET(request: Request) {
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false } });
 
   const { data: waiting, error } = await supabase.rpc("expired_interview_videos", { p_secret: secret });
-  if (error) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
+  if (error) {
+    const refused = /not allowed/i.test(error.message);
+    if (!refused) console.error("[video-cleanup]", error.message);
+    return NextResponse.json({ error: refused ? "Not allowed." : "The cleanup could not run." }, { status: refused ? 403 : 500 });
+  }
   const paths = (waiting ?? []) as string[];
   let removed = 0;
   for (let i = 0; i < paths.length; i += 100) {

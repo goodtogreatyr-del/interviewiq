@@ -16,7 +16,7 @@ const MODES = [
 ] as const;
 
 // The placement team decides here, student by student, who gets the two stronger video interviews.
-export default function VideoAccessPanel({ collegeId, canEdit }: { collegeId: string; canEdit: boolean }) {
+export default function VideoAccessPanel({ collegeId, canEdit, deepReady }: { collegeId: string; canEdit: boolean; deepReady: boolean | null }) {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -94,6 +94,7 @@ export default function VideoAccessPanel({ collegeId, canEdit }: { collegeId: st
             <p className="text-sm font-semibold text-slate-900">{MODE_LABELS[m.mode]}</p>
             <p className="mt-1 text-xs leading-5 text-slate-500">{MODE_NOTES[m.mode]} {m.cost}</p>
             <p className={`mt-2 inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold ${m.who === "Every student" ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700"}`}>{m.who}</p>
+            {m.mode === "deep" && deepReady !== null && <p className={`mt-2 text-xs font-semibold ${deepReady ? "text-emerald-700" : "text-rose-700"}`}>{deepReady ? "Your OpenAI account can use this mode." : "Your OpenAI account does not have the full-video model yet. Do not give this right until it does."}</p>}
           </div>
         ))}
       </div>
