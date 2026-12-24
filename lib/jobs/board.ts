@@ -21,4 +21,7 @@ export function supportOf(f: Facets, portal: string): { experience: boolean; sal
 export function searchWords(q: string): string[] {
   return q.toLowerCase().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).slice(0, 6).map((w) => `\\m${w.replace(/^[^\p{L}\p{N}]+/u, "").replace(/[.,&-]+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 }
+// Every word in the title or the company name. Used first, so that "marketing executive" shows marketing executives
+// before jobs that only mention marketing somewhere in the details.
+export const titleFilters = (words: string[]) => words.map((w) => { const v = `"${w.replace(/\\/g, "\\\\")}"`; return `title.imatch.${v},company.imatch.${v}`; });
 export const uuidList = (v: string) => [...new Set(v.split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)))].slice(0, MAX_SELECTED);

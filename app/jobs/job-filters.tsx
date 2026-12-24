@@ -26,7 +26,7 @@ export default function JobFilters({ hot, hk, hq, facets, values }: { hot: boole
   const can = supportOf(facets, portal);
   const name = PORTAL_NAMES[portal];
   const missing = portal ? [!can.experience && "experience", !can.salary && "salary"].filter(Boolean).join(" or ") : "";
-  const silent = REGULAR_PORTALS.filter((p) => facets.portals[p]?.jobs && !supportOf(facets, p).experience).map((p) => PORTAL_NAMES[p]);
+  const partial = !portal && REGULAR_PORTALS.some((p) => { const f = facets.portals[p]; return f && f.jobs > 0 && (f.experience < f.jobs || f.salary < f.jobs); });
 
   return (
     <form method="get" action="/jobs" className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft md:p-5">
@@ -43,8 +43,8 @@ export default function JobFilters({ hot, hk, hq, facets, values }: { hot: boole
         {!hot && <label className={label}>Field<select name="category" defaultValue={values.category} className={field}><option value="">All fields</option>{Object.entries(FIELD_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
         {!hot && can.salary && <label className={label}>Salary at least<select name="salary" defaultValue={values.salary} className={field}><option value="">Any</option>{[...new Set(["3", "5", "7", "10", "15", values.salary])].filter(Boolean).map((v) => <option key={v} value={v}>{v} LPA</option>)}</select></label>}
       </div>
-      {!hot && (missing || silent.length > 0) && (
-        <p className="mt-3 text-xs leading-5 text-slate-500">{missing ? `Most ${name} jobs do not state ${missing}, so ${missing.includes(" or ") ? "those filters are" : "that filter is"} not shown.` : `${silent.join(" and ")} jobs often do not state years of experience. They stay in the list, marked “Experience not mentioned”.`}</p>
+      {!hot && (missing || partial) && (
+        <p className="mt-3 text-xs leading-5 text-slate-500">{missing ? `Most ${name} jobs do not state ${missing}, so ${missing.includes(" or ") ? "those filters are" : "that filter is"} not shown.` : `If a job does not state experience or salary, that filter is ignored for it. The job still appears, marked “not mentioned”.`}</p>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"><Search size={16} /> Search</button>

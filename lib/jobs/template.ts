@@ -6,6 +6,7 @@ export type TemplateContext = {
   keyword: string;
   city: string;
   cities: string[];
+  other_cities: string[];
   exp_min: number | null;
   exp_max: number | null;
   max_jobs: number;
@@ -28,6 +29,7 @@ export function buildContext(opts: {
     keyword: opts.keyword,
     city: opts.city,
     cities: opts.cities ?? (opts.city ? [opts.city] : []),
+    other_cities: (opts.cities ?? []).filter((c) => c !== opts.city),
     exp_min: opts.expMin,
     exp_max: opts.expMax,
     max_jobs: opts.maxJobs,

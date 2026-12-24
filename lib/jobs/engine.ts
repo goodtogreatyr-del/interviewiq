@@ -50,18 +50,20 @@ export function buildRuns(cfg: CronPlan, opts?: { onlyKind?: string; onlyKeyword
       if (opts?.onlyKind && source.kind !== opts.onlyKind) continue;
       if (!plan.portals.includes(source.kind)) continue;
       if (source.only_flagged && !plan.management_flag) continue;
-      const cities = plan.cities.length > 0 ? plan.cities : [""];
+      // A request that has a place for several cities is sent once; otherwise there is one request per city.
+      const together = plan.cities.length > 1 && /\{\{\s*(other_)?cities\s*\}\}/.test(JSON.stringify(source.input_template ?? {}));
+      const cities = together ? [plan.cities[0]] : plan.cities.length > 0 ? plan.cities : [""];
       const perCity = Math.max(5, Math.ceil(plan.max_jobs / cities.length));
       for (const city of cities) {
         const maxItems = opts?.limitItems ?? perCity;
         const ctx = buildContext({
-          keyword: plan.keyword, city, cities: city ? [city] : [], expMin: plan.exp_min, expMax: plan.exp_max,
+          keyword: plan.keyword, city, cities: together ? plan.cities : city ? [city] : [], expMin: plan.exp_min, expMax: plan.exp_max,
           maxJobs: maxItems, days: cfg.lookback_days
         });
         const input = fillTemplate(source.input_template, ctx);
         runs.push({
           plan_id: plan.id, source_id: source.id, kind: source.kind, keyword: plan.keyword, max_items: maxItems,
-          input: { ...input, _ctx: { city, keyword: plan.keyword } }
+          input: { ...input, _ctx: { city: together ? "" : city, keyword: plan.keyword } }
         });
       }
     }

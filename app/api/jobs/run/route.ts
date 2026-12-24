@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Sign in first" }, { status: 401 });
 
-  const body = (await request.json().catch(() => ({}))) as { mode?: string; kind?: string; keyword?: string };
+  const body = (await request.json().catch(() => ({}))) as { mode?: string; kind?: string; keyword?: string; days?: number };
   const { data: memberships } = await supabase.from("college_memberships").select("role").eq("user_id", user.id);
   const roles = (memberships ?? []).map((m) => m.role as string);
   const isLeader = roles.includes("college_admin") || roles.includes("placement_head");
@@ -58,6 +58,8 @@ export async function POST(request: Request) {
       const cfg = await rpc<Parameters<typeof buildRuns>[0]>("jobs_cron_plan", { p_secret: secret });
       if (cfg.sources.length === 0) return NextResponse.json({ error: "Switch on at least one source first." }, { status: 400 });
       if (cfg.plans.length === 0) return NextResponse.json({ error: "Add at least one search keyword first." }, { status: 400 });
+      const days = Math.floor(Number(body.days));
+      if (days >= 1 && days <= 30) cfg.lookback_days = days; // the first pull looks further back than the daily one
       const queued = await queueRuns(secret, buildRuns(cfg), "manual", false);
       const result = await tick(secret, { plan: false });
       return NextResponse.json({ ok: true, ...result, queued });

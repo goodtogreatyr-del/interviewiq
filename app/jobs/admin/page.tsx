@@ -47,7 +47,7 @@ export default async function JobsAdminPage() {
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-4 py-8 md:px-10">
       <div className="mx-auto max-w-5xl">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 pt-10 lg:pt-0 lg:pr-24 2xl:pr-0">
           <Link href="/" className="text-sm font-semibold text-slate-500 hover:text-indigo-600">← All apps</Link>
           <Link href="/jobs/analytics" className="rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Student activity →</Link>
         </div>

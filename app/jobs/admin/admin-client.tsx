@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { pullEstimate, STARTER_ROLES } from "@/lib/jobs/starter";
 
 type Source = {
   id: string; kind: string; label: string; actor_id: string; enabled: boolean; only_flagged: boolean;
@@ -109,12 +110,14 @@ export default function AdminClient({ canEdit }: { canEdit: boolean }) {
         </div>
       )}
 
+      {tab === "plans" && canEdit && settings && <StarterRoles plans={plans} sources={sources} collegeId={settings.college_id} busy={busy} onSaved={load} onPull={() => call("now", { days: 7 }, "now")} setMsg={setMsg} />}
       {tab === "plans" && <PlansTab plans={plans} requests={requests} canEdit={canEdit} collegeId={settings?.college_id ?? null} onChange={load} setMsg={setMsg} />}
 
       {tab === "settings" && settings && (
         <SettingsTab settings={settings} canEdit={canEdit} busy={busy} onRunNow={() => call("now", {}, "now")} onCollect={() => call("collect", {}, "collect")} onSaved={load} setMsg={setMsg} />
       )}
 
+      {tab === "runs" && active && <p role="status" className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900"><b>Bringing jobs now.</b> {runs.filter((r) => r.status === "running").length} searches running, {runs.filter((r) => r.status === "queued").length}{runs.length >= 40 ? " or more" : ""} waiting. Keep this page open until this message goes away.</p>}
       {tab === "runs" && (
         <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <table className="min-w-full text-left text-xs">
@@ -198,6 +201,54 @@ function SourceCard({ source, canEdit, busy, onTest, onSaved, setMsg }: {
         </div>
       )}
     </div>
+  );
+}
+
+function StarterRoles({ plans, sources, collegeId, busy, onSaved, onPull, setMsg }: {
+  plans: Plan[]; sources: Source[]; collegeId: string; busy: string | null; onSaved: () => Promise<void>; onPull: () => void;
+  setMsg: (m: { ok: boolean; text: string } | null) => void;
+}) {
+  const supabase = createClient();
+  const [picked, setPicked] = useState<string[]>(STARTER_ROLES.map((r) => r.keyword));
+  const [cities, setCities] = useState("Delhi, Gurgaon, Noida");
+  const [volume, setVolume] = useState("60");
+  const [saving, setSaving] = useState(false);
+  const cityList = [...new Set(cities.split(",").map((c) => c.trim()).filter(Boolean))].slice(0, 6);
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const rows = STARTER_ROLES.filter((r) => picked.includes(r.keyword)).map((r) => ({ keyword: r.keyword, cities: cityList, exp_min: 0, exp_max: 3, max_jobs: Number(volume), portals: ["naukri", "linkedin", "iimjobs"], management_flag: r.management, enabled: true }));
+  // a pull runs every search that is switched on, so the estimate counts those too
+  const others = plans.filter((p) => p.enabled && !rows.some((r) => same(r.keyword, p.keyword)));
+  const cost = pullEstimate([...rows, ...others], sources);
+
+  async function save(pull: boolean) {
+    if (!rows.length) { setMsg({ ok: false, text: "Tick at least one role." }); return; }
+    if (pull && !window.confirm(`This uses your Apify balance: at most about $${cost.dollars.toFixed(2)} for up to ${cost.jobs} jobs. Bring jobs now?`)) return;
+    setSaving(true); setMsg(null);
+    for (const r of rows) {
+      const old = plans.find((p) => same(p.keyword, r.keyword));
+      const { error } = old ? await supabase.from("job_search_plans").update(r).eq("id", old.id) : await supabase.from("job_search_plans").insert({ ...r, college_id: collegeId });
+      if (error) { setSaving(false); setMsg({ ok: false, text: `“${r.keyword}” could not be saved. Nothing was fetched. ${error.message}` }); await onSaved(); return; }
+    }
+    setSaving(false);
+    await onSaved();
+    if (pull) onPull(); else setMsg({ ok: true, text: `${rows.length} roles saved. No jobs were fetched yet.` });
+  }
+
+  return (
+    <section className="mt-5 rounded-2xl border-2 border-emerald-300 bg-white p-5">
+      <h3 className="font-bold text-slate-900">Popular roles for MBA students</h3>
+      <p className="mt-1 text-sm text-slate-600">The student board can only show jobs that were brought in for a role. Tick the roles and bring their jobs from Naukri, LinkedIn and iimjobs.</p>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{STARTER_ROLES.map((r) => <label key={r.keyword} className="flex items-center gap-2 text-sm font-medium text-slate-800"><input type="checkbox" className="h-4 w-4" checked={picked.includes(r.keyword)} onChange={() => setPicked((c) => (c.includes(r.keyword) ? c.filter((x) => x !== r.keyword) : [...c, r.keyword]))} /> {r.keyword}</label>)}</div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-semibold text-slate-600">Cities<input value={cities} onChange={(e) => setCities(e.target.value)} placeholder="Leave empty for all of India" className={`${inputCls} mt-1`} /></label>
+        <label className="text-xs font-semibold text-slate-600">Jobs for each role from each portal<select value={volume} onChange={(e) => setVolume(e.target.value)} className={`${inputCls} mt-1`}><option value="30">Up to 30</option><option value="60">Up to 60</option><option value="100">Up to 100</option></select></label>
+      </div>
+      <p className="mt-4 text-sm text-slate-700">One pull brings <b>up to {cost.jobs} jobs</b> and costs <b>at most about ${cost.dollars.toFixed(2)}</b> from your Apify balance. You pay only for the jobs that are found.{others.length > 0 && ` This includes ${others.length} other ${others.length === 1 ? "search" : "searches"} switched on below.`}</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" disabled={saving || busy !== null} onClick={() => void save(true)} className={`${btn} bg-emerald-600 text-white`}>{saving ? "Saving…" : busy === "now" ? "Starting…" : "Save and bring jobs now"}</button>
+        <button type="button" disabled={saving || busy !== null} onClick={() => void save(false)} className={`${btn} border border-slate-300 bg-white text-slate-700`}>Only save</button>
+      </div>
+    </section>
   );
 }
 
