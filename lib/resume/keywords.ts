@@ -1,0 +1,39 @@
+import type { createClient } from "@/lib/supabase/server";
+import { searchWords } from "@/lib/jobs/board";
+import { categorize } from "@/lib/jobs/mappers";
+
+type Client = Awaited<ReturnType<typeof createClient>>;
+export type RoleKeywords = { words: string[]; jobs: number }; // jobs = how many real jobs they were counted from; 0 = general list
+
+// Used only when too few saved jobs name their skills for this role.
+const GENERAL: Record<string, string[]> = {
+  marketing: ["Digital marketing", "Social media marketing", "Market research", "Campaign management", "SEO", "Content creation", "Google Analytics", "Brand promotion", "Lead generation", "Email marketing", "Excel", "Communication skills"],
+  sales: ["Business development", "Lead generation", "Negotiation", "Client relationship management", "Cold calling", "Field sales", "B2B sales", "CRM", "Sales reporting", "Target achievement", "Excel", "Communication skills"],
+  finance: ["Financial analysis", "Financial modelling", "Excel", "Accounting", "Budgeting", "Forecasting", "MIS reporting", "Reconciliation", "Tally", "GST", "Ratio analysis", "Valuation"],
+  hr: ["Recruitment", "Talent acquisition", "Screening", "Onboarding", "Employee engagement", "HR operations", "Payroll", "Interview coordination", "HRMS", "Excel", "Communication skills"],
+  operations: ["Process improvement", "Supply chain management", "Inventory management", "Vendor management", "Logistics", "MIS reporting", "Data analysis", "Project coordination", "Excel", "Stakeholder management", "Quality control"],
+  it: ["SQL", "Excel", "Power BI", "Python", "Data analysis", "Data visualization", "Dashboards", "Reporting", "Problem solving", "Stakeholder management"],
+  other: ["Excel", "Data analysis", "Reporting", "Project coordination", "Customer service", "Presentation skills", "Communication skills", "Problem solving", "Teamwork"],
+};
+// too general to help a resume, or not a skill
+const SKIP = new Set(["digital", "media", "office", "development", "executive", "management", "marketing", "sales", "finance", "operations", "business", "company", "client", "clients", "work", "manager", "hindi", "english", "graduate", "mba", "fresher", "freshers", "job", "hr", "male", "female", "walk in", "walkin", "immediate joiner"]);
+
+// What employers ask for in this role, counted from the jobs on our own board.
+export async function roleKeywords(supabase: Client, role: string): Promise<RoleKeywords> {
+  let query = supabase.from("jobs").select("skills").neq("portal", "linkedin_post").neq("skills", "{}");
+  for (const w of searchWords(role)) query = query.filter("search_text", "imatch", w);
+  const { data } = await query.order("first_seen", { ascending: false }).limit(200);
+  const roleName = role.trim().toLowerCase();
+  const seen = new Map<string, { text: string; n: number }>();
+  for (const row of data ?? []) {
+    for (const raw of new Set(((row.skills ?? []) as string[]).map((s) => s.trim()))) {
+      const key = raw.toLowerCase();
+      if (key.length < 2 || SKIP.has(key) || key === roleName || key.includes("executive")) continue;
+      const old = seen.get(key);
+      seen.set(key, { text: old?.text ?? raw, n: (old?.n ?? 0) + 1 });
+    }
+  }
+  const ranked = [...seen.values()].filter((x) => x.n >= 2).sort((a, b) => b.n - a.n || a.text.localeCompare(b.text));
+  if ((data?.length ?? 0) >= 8 && ranked.length >= 6) return { words: ranked.slice(0, 16).map((x) => x.text), jobs: data!.length };
+  return { words: GENERAL[categorize(role, [])] ?? GENERAL.other, jobs: 0 };
+}

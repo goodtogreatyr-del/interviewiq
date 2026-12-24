@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Copy, Download, FileText, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, Download, FileText, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import OldResume from "./old-resume";
 import { ROLE_IDEAS, type ResumeContent } from "@/lib/resume/content";
 
 export type ResumeCard = { id: string; role: string; content: ResumeContent; updated: string; left: number; used: number };
@@ -13,6 +14,7 @@ const small = "inline-flex items-center gap-1.5 rounded-lg border border-slate-3
 export default function ResumeList({ resumes, start, studentId, collegeId, askedRole, back }: { resumes: ResumeCard[]; start: ResumeContent; studentId: string; collegeId: string; askedRole: string; back: string | null }) {
   const router = useRouter();
   const [making, setMaking] = useState(resumes.length === 0 || Boolean(askedRole));
+  const [old, setOld] = useState(false);
   const [role, setRole] = useState(askedRole);
   const [from, setFrom] = useState(resumes[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
@@ -42,9 +44,16 @@ export default function ResumeList({ resumes, start, studentId, collegeId, asked
     <div className="space-y-4">
       {back && <Link href={back} className="inline-block text-sm font-semibold text-indigo-700">← Back to the job you were applying to</Link>}
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-      {!making ? <button type="button" onClick={() => setMaking(true)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white"><Plus size={16} /> New resume for another role</button> : (
+      {old && <OldResume mine={resumes.map((r) => ({ id: r.id, role: r.role }))} studentId={studentId} collegeId={collegeId} startRole={role || askedRole} tail={tail} onClose={() => setOld(false)} />}
+      {!old && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => { setOld(true); setError(""); }} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white"><FileUp size={16} /> Change my old resume</button>
+          {!making && <button type="button" onClick={() => setMaking(true)} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700"><Plus size={16} /> New resume for another role</button>}
+        </div>
+      )}
+      {!old && making && (
         <form onSubmit={(e) => { e.preventDefault(); void create(); }} className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6">
-          <h2 className="font-bold text-slate-900">{resumes.length ? "New resume" : "Make your first resume"}</h2>
+          <h2 className="font-bold text-slate-900">{resumes.length ? "New resume" : "Or write a new one step by step"}</h2>
           <label className="mt-4 block text-sm font-semibold text-slate-700">Which role is it for?
             <input value={role} onChange={(e) => setRole(e.target.value)} maxLength={60} placeholder="For example: Marketing Executive" className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 sm:max-w-md" /></label>
           <div className="mt-3 flex flex-wrap gap-2">{ROLE_IDEAS.map((r) => <button key={r} type="button" onClick={() => setRole(r)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${role === r ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>{r}</button>)}</div>

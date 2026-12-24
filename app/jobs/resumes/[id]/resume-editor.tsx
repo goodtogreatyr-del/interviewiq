@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, Plus, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { checksOf, EMPTY_EDUCATION, EMPTY_WORK, fileName, linesOf, type ResumeContent, type Work } from "@/lib/resume/content";
+import { checksOf, EMPTY_EDUCATION, EMPTY_WORK, fileName, linesOf, skillList, type ResumeContent, type Work } from "@/lib/resume/content";
 import { buildResumePdf } from "@/lib/resume/pdf";
+import { knownIn } from "@/lib/resume/truth";
 
 const STEPS = ["About you", "Education", "Work and projects", "Skills and extras", "Check and download"];
 const input = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
@@ -13,7 +14,7 @@ const label = "block text-sm font-semibold text-slate-700";
 const hint = "mt-1 block text-xs font-normal leading-5 text-slate-500";
 type Text = Exclude<{ [K in keyof ResumeContent]: ResumeContent[K] extends string ? K : never }[keyof ResumeContent], never>;
 
-export default function ResumeEditor({ id, role, initial, back }: { id: string; role: string; initial: ResumeContent; back: string | null }) {
+export default function ResumeEditor({ id, role, keywords, initial, back }: { id: string; role: string; keywords: { words: string[]; jobs: number }; initial: ResumeContent; back: string | null }) {
   const [c, setC] = useState(initial);
   const [step, setStep] = useState(0);
   const [status, setStatus] = useState<"saved" | "saving" | "error">("saved");
@@ -61,7 +62,11 @@ export default function ResumeEditor({ id, role, initial, back }: { id: string; 
 
   const checks = useMemo(() => checksOf(c, role), [c, role]);
   const pages = useMemo(() => buildResumePdf(c, role).pages, [c, role]);
-  const left = checks.filter((x) => !x.ok).length;
+  const whole = useMemo(() => linesOf(c).map((l) => l.text).join("\n"), [c]);
+  const present = keywords.words.filter((w) => knownIn(w, whole));
+  const absent = keywords.words.filter((w) => !present.includes(w));
+  const enough = Math.min(6, Math.ceil(keywords.words.length / 2));
+  const left = checks.filter((x) => !x.ok).length + (present.length < enough ? 1 : 0);
 
   const field = (key: Text, title: string, placeholder: string, max: number, type = "text") => <label className={label}>{title}<input type={type} value={c[key]} maxLength={max} placeholder={placeholder} onChange={(e) => set(key, e.target.value)} className={input} /></label>;
   const works = (key: "experience" | "projects", one: string, titleHint: string, orgLabel: string) => (
@@ -114,12 +119,14 @@ export default function ResumeEditor({ id, role, initial, back }: { id: string; 
 
           {step === 3 && <div className="space-y-5">
             <label className={label}>Skills<textarea value={c.skills} maxLength={700} rows={3} placeholder="Excel, Market research, Negotiation, Canva, Tally" onChange={(e) => set("skills", e.target.value)} className={input} /><span className={hint}>Put a comma between skills. Write only what you could explain in an interview, and use the same words the job uses.</span></label>
+            {absent.length > 0 && <div className="rounded-xl bg-indigo-50 p-4"><p className="text-sm font-semibold text-slate-900">{keywords.jobs ? `Asked for in ${keywords.jobs} real ${role} jobs` : `Often asked for in ${role} jobs`}</p><p className="mt-1 text-xs leading-5 text-slate-600">Tap a word to add it. Add only what you really know.</p><div className="mt-2 flex flex-wrap gap-2">{absent.map((w) => <button key={w} type="button" onClick={() => set("skills", [...skillList(c.skills), w].join(", ").slice(0, 700))} className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:border-indigo-600"><Plus size={12} /> {w}</button>)}</div></div>}
             <label className={label}>Certifications (optional)<textarea value={c.certifications} maxLength={1000} rows={3} placeholder="Google Analytics Certification, 2026" onChange={(e) => set("certifications", e.target.value)} className={input} /><span className={hint}>One on each line.</span></label>
             <label className={label}>Achievements and activities (optional)<textarea value={c.achievements} maxLength={1000} rows={3} placeholder="Second place in the inter-college business quiz, 2026" onChange={(e) => set("achievements", e.target.value)} className={input} /><span className={hint}>One on each line.</span></label>
           </div>}
 
           {step === 4 && <div>
             <ul className="space-y-2">{checks.map((x) => <li key={x.text} className="flex items-start gap-2 text-sm text-slate-700">{x.ok ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" /> : <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600" />}<span>{x.text}{!x.ok && <button type="button" onClick={() => go(x.step)} className="ml-2 font-semibold text-indigo-700 underline">Fix</button>}</span></li>)}
+              <li className="flex items-start gap-2 text-sm text-slate-700">{present.length >= enough ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" /> : <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600" />}<span>{present.length} of {keywords.words.length} keywords for this role are in your resume{present.length > 0 && `: ${present.slice(0, 8).join(", ")}`}{present.length < enough && <button type="button" onClick={() => go(3)} className="ml-2 font-semibold text-indigo-700 underline">Add the ones you know</button>}</span></li>
               <li className="flex items-start gap-2 text-sm text-slate-700">{pages === 1 ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" /> : <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600" />}<span>{pages === 1 ? "Fits on one page" : `${pages} pages long. One page is best for a student.`}</span></li></ul>
             <div className="mt-6 flex flex-wrap gap-2"><button type="button" onClick={() => void download("pdf")} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white"><Download size={16} /> Download PDF</button><button type="button" onClick={() => void download("docx")} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700"><Download size={16} /> Download Word</button></div>
             <p className="mt-3 break-words text-xs leading-5 text-slate-500">Your file will be named {fileName(c, role)}. Send the PDF unless the portal asks for Word.</p>
