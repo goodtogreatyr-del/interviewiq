@@ -84,6 +84,11 @@ const FILLER = new Set(["executive", "manager", "associate", "assistant", "senio
 const wordsIn = (s: string) => s.toLowerCase().split(/[^a-z0-9+#]+/).filter((w) => w.length > 1);
 export type ResumeRef = { id: string; target_role: string; skills: string; field: string };
 
+// "Sales Execs", "sales executive" and "Executive - Sales" are one role
+const roleKey = (s: string) => [...new Set(wordsIn(s).filter((w) => !["and", "the", "for", "with", "of", "in", "job", "jobs"].includes(w)).map((w) => (w.startsWith("exec") ? "executive" : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)))].sort().join(" ");
+export const sameRole = (a: string, b: string) => roleKey(a) !== "" && roleKey(a) === roleKey(b);
+export const titleRole = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 60).replace(/(^|[\s/-])(\p{Ll})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
+
 export function bestResume(job: { title: string; category: string }, resumes: ResumeRef[]): ResumeRef | null {
   const title = new Set(wordsIn(job.title));
   let best: { r: ResumeRef; score: number } | null = null;

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import RoleInput from "./role-input";
 import { LIVE_FLAG } from "./live-search";
+import { clearPicked } from "@/lib/jobs/selection";
 import { FIELD_NAMES, PORTAL_NAMES, REGULAR_PORTALS, supportOf, type Facets } from "@/lib/jobs/board";
 
 type Values = { q: string; city: string; category: string; portal: string; exp: string; salary: string; sort: string };
@@ -27,7 +28,7 @@ export default function JobFilters({ hot, hk, hq, facets, values, searched }: { 
   const partial = !portal && REGULAR_PORTALS.some((p) => { const f = facets.portals[p]; return f && f.jobs > 0 && (f.experience < f.jobs || f.salary < f.jobs); });
 
   return (
-    <form method="get" action="/jobs" onSubmit={() => { if (!hot) try { sessionStorage.setItem(LIVE_FLAG, "1"); } catch { /* the page then offers a button instead */ } }} className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft md:p-5">
+    <form method="get" action="/jobs" onSubmit={() => { if (!hot) clearPicked(); if (!hot) try { sessionStorage.setItem(LIVE_FLAG, "1"); } catch { /* the page then offers a button instead */ } }} className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft md:p-5">
       {hot && <><input type="hidden" name="type" value="hot" />{hk && <input type="hidden" name="hk" value={hk} />}{hq && <input type="hidden" name="hq" value={hq} />}{values.city && <input type="hidden" name="city" value={values.city} />}</>}
       {hot && <p className="mb-3 text-sm font-bold text-slate-800">Narrow down the posts below</p>}
       <div className={`grid gap-3 sm:grid-cols-2 ${hot ? "lg:grid-cols-[2fr_1fr]" : "lg:grid-cols-4"}`}>

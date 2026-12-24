@@ -29,3 +29,7 @@ export const titleFilters = (words: string[]) => words.map((w) => { const v = `"
 // The jobs a wider search adds after the title matches.
 export const notInTitle = (words: string[]) => `not.and(${titleFilters(words).map((f) => `or(${f})`).join(",")})`;
 export const uuidList = (v: string) => [...new Set(v.split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)))].slice(0, MAX_SELECTED);
+
+// role: what the student searched, so the right resume is asked for. from: the search to go back to.
+export const applyHref = (ids: string[], role = "", from = "") => `/jobs/apply?${new URLSearchParams({ ids: ids.join(","), ...(role && { role }), ...(from && { from }) }).toString()}`;
+export const insideJobs = (v: string | undefined) => (v && /^\/jobs(\/|\?|$)/.test(v) ? v : null); // only our own job pages

@@ -12,7 +12,7 @@ import JobFilters from "./job-filters";
 import JobTabs from "./job-tabs";
 import LiveSearch from "./live-search";
 import { SelectBar, SelectBox, SelectPage } from "./select-jobs";
-import { FIELD_NAMES, FRESH_DAYS, PORTAL_NAMES, REGULAR_PORTALS, searchWords, supportOf, notInTitle, titleFilters, toFacets, type Facets } from "@/lib/jobs/board";
+import { applyHref, FIELD_NAMES, FRESH_DAYS, PORTAL_NAMES, REGULAR_PORTALS, searchWords, supportOf, notInTitle, titleFilters, toFacets, type Facets } from "@/lib/jobs/board";
 
 export const dynamic = "force-dynamic";
 
@@ -204,6 +204,15 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const { data: mine } = isTeam ? { data: null } : await supabase.from("job_student_actions").select("job_id").eq("applied", true);
   const selectable = type === "regular" && !isTeam ? jobs.filter((j) => !byJob.get(j.id as string)?.applied).map((j) => ({ id: j.id as string, title: String(j.title), portal: String(j.portal) })) : [];
 
+  // the select-all box takes the jobs whose title matches the search; related ones are ticked one by one
+  const titled = new Set(jobs.slice(0, Math.max(0, exact - pageStart)).map((j) => j.id as string));
+  const allMatch = searchWords(q).length > 0 && selectable.some((j) => titled.has(j.id));
+  const selectAll = allMatch ? selectable.filter((j) => titled.has(j.id)) : selectable;
+  const scopeParams = new URLSearchParams(params);
+  scopeParams.delete("sort");
+  const scope = `jobs?${scopeParams.toString()}`;
+  const here = page > 1 ? pageHref(page) : params.size ? `/jobs?${params.toString()}` : "/jobs";
+
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-4 pb-32 pt-8 md:px-10">
       <div className="mx-auto max-w-5xl">
@@ -252,7 +261,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
         )}
 
-        {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectable} />}
+        {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectAll} scope={scope} what={allMatch ? `“${q}” jobs` : "jobs"} />}
         <ul className="mt-3 space-y-3">
           {(jobs ?? []).map((job, idx) => {
             const field = fieldOf(job);
@@ -266,7 +275,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
               <li className={`rounded-2xl border bg-white p-4 shadow-soft md:p-5 ${type === "hot" ? "border-orange-200" : "border-slate-200"}`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 flex-1 items-start gap-3">
-                    {type === "regular" && !isTeam && <SelectBox job={{ id: job.id as string, title: String(job.title), portal: String(job.portal) }} applied={act?.applied ?? false} />}
+                    {type === "regular" && !isTeam && <SelectBox job={{ id: job.id as string, title: String(job.title), portal: String(job.portal) }} applied={act?.applied ?? false} scope={scope} />}
                     <div className="min-w-0"><h2 className="text-base font-bold text-slate-900">{job.title}</h2>
                     <p className="mt-0.5 text-sm font-medium text-slate-600">{job.company}</p></div>
                   </div>
@@ -286,7 +295,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                 )}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   {type === "regular" && !isTeam
-                    ? <Link href={`/jobs/apply?ids=${job.id}`} className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold ${act?.applied ? "border border-slate-300 text-slate-600" : "bg-emerald-600 text-white hover:bg-emerald-700"}`}>{act?.applied ? "Open again" : "Apply"}</Link>
+                    ? <Link href={applyHref([job.id as string], q, here)} className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold ${act?.applied ? "border border-slate-300 text-slate-600" : "bg-emerald-600 text-white hover:bg-emerald-700"}`}>{act?.applied ? "Open again" : "Apply"}</Link>
                     : <a href={`/api/jobs/go/${job.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">{type === "hot" ? "View post" : `Open on ${PORTALS[job.portal as string] ?? "portal"}`} <ExternalLink size={14} /></a>}
                   {!isTeam && <JobActions jobId={job.id as string} applied={act?.applied ?? false} appliedAt={act?.applied_at ?? null} resumeRole={act?.resume_role ?? null} opened={(act?.clicks ?? 0) > 0} saved={act?.saved ?? false} />}
                 </div>
@@ -303,7 +312,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             {page < pages ? <Link href={pageHref(page + 1)} className="font-semibold text-indigo-600">Next →</Link> : <span />}
           </nav>
         )}
-        {!isTeam && <SelectBar />}
+        {!isTeam && type === "regular" && <SelectBar scope={scope} role={q} from={here} />}
       </div>
     </main>
   );

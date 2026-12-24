@@ -2,7 +2,7 @@ import Link from "next/link";
 import JobShell from "../shell";
 import JobActions from "../job-actions";
 import { getJobStudent } from "@/lib/jobs/student";
-import { MAX_SELECTED, PORTAL_NAMES } from "@/lib/jobs/board";
+import { applyHref, MAX_SELECTED, PORTAL_NAMES } from "@/lib/jobs/board";
 
 export const dynamic = "force-dynamic";
 
@@ -25,14 +25,14 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
       {error ? <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">Your applications could not be loaded. Refresh the page.</p> : (
         <>
           <nav aria-label="Application status" className="flex flex-wrap gap-2">{groups.map((g) => <Link key={g.id} href={`/jobs/applications?show=${g.id}`} aria-current={g.id === group.id ? "page" : undefined} className={`rounded-full border px-4 py-2 text-sm font-semibold ${g.id === group.id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"}`}>{g.label} <span className="opacity-70">{g.rows.length}</span></Link>)}</nav>
-          {regular.length > 1 && <Link href={`/jobs/apply?ids=${regular.map((r) => r.job_id).join(",")}`} className="mt-4 inline-flex rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white">Apply to these {regular.length} jobs</Link>}
+          {regular.length > 1 && <Link href={applyHref(regular.map((r) => r.job_id), "", `/jobs/applications?show=${group.id}`)} className="mt-4 inline-flex rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white">Apply to these {regular.length} jobs</Link>}
           {group.rows.length === 0 ? <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600"><p>{group.empty}</p><Link href="/jobs" className="mt-4 inline-block rounded-xl bg-indigo-600 px-4 py-2.5 font-semibold text-white">Find jobs</Link></div> : (
             <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
               {group.rows.map((r) => (
                 <li key={`${group.id}-${r.job_id}`} className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <div className="min-w-0"><p className="font-semibold text-slate-900">{r.jobs!.title}</p><p className="text-sm text-slate-600">{r.jobs!.company} · {r.jobs!.city} · {PORTAL_NAMES[r.jobs!.portal] ?? r.jobs!.portal}{r.jobs!.closed && " · no longer on the board"}</p></div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {!r.applied && r.jobs!.portal !== "linkedin_post" ? <Link href={`/jobs/apply?ids=${r.job_id}`} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Apply</Link> : <a href={`/api/jobs/go/${r.job_id}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600">Open job</a>}
+                    {!r.applied && r.jobs!.portal !== "linkedin_post" ? <Link href={applyHref([r.job_id], "", `/jobs/applications?show=${group.id}`)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Apply</Link> : <a href={`/api/jobs/go/${r.job_id}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600">Open job</a>}
                     <JobActions jobId={r.job_id} applied={r.applied} appliedAt={r.applied_at} resumeRole={r.resume_role} opened={r.clicks > 0} saved={r.saved} />
                   </div>
                 </li>

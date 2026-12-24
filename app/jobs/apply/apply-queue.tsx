@@ -4,31 +4,33 @@ import Link from "next/link";
 import { useState } from "react";
 import { CheckCircle2, Circle, Download, ExternalLink, FileText, MinusCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { PORTAL_NAMES } from "@/lib/jobs/board";
-import { setPicked, usePicked } from "@/lib/jobs/selection";
-import { bestResume, missingSkills, type ResumeRef } from "@/lib/resume/content";
+import { applyHref, PORTAL_NAMES } from "@/lib/jobs/board";
+import { bestResume, missingSkills, sameRole, titleRole, type ResumeRef } from "@/lib/resume/content";
 
 export type QueueJob = { id: string; title: string; company: string; city: string; portal: string; category: string; skills: string[]; applied: boolean };
 type State = "todo" | "applied" | "skipped";
 
-export default function ApplyQueue({ jobs, resumes }: { jobs: QueueJob[]; resumes: ResumeRef[] }) {
-  const picked = usePicked();
+export default function ApplyQueue({ jobs, resumes, role, back }: { jobs: QueueJob[]; resumes: ResumeRef[]; role: string; back: string }) {
+  // The resume follows the role that was searched. A resume for another role is used only if the student says so.
+  const roleResume = role ? resumes.find((r) => sameRole(r.target_role, role)) ?? null : null;
+  const match = (j: QueueJob) => (role ? roleResume : bestResume(j, resumes));
+  const [ask, setAsk] = useState(Boolean(role) && !roleResume && jobs.some((j) => !j.applied));
+  const [other, setOther] = useState(resumes[0]?.id ?? "");
   const [states, setStates] = useState<Record<string, State>>(() => Object.fromEntries(jobs.map((j) => [j.id, j.applied ? "applied" : "todo"])));
   const [at, setAt] = useState<string | null>(() => jobs.find((j) => !j.applied)?.id ?? (jobs.length === 1 ? jobs[0].id : null));
-  const [chosen, setChosen] = useState<Record<string, string>>(() => Object.fromEntries(jobs.map((j) => [j.id, bestResume(j, resumes)?.id ?? ""])));
+  const [chosen, setChosen] = useState<Record<string, string>>(() => Object.fromEntries(jobs.map((j) => [j.id, match(j)?.id ?? ""])));
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const job = jobs.find((j) => j.id === at) ?? null;
   const applied = jobs.filter((j) => states[j.id] === "applied").length;
-  const here = `/jobs/apply?ids=${jobs.map((j) => j.id).join(",")}`;
+  const here = applyHref(jobs.map((j) => j.id), role, back === "/jobs" ? "" : back);
 
   function next(state: State) {
     if (!job) return;
     const after = { ...states, [job.id]: state };
     setStates(after);
-    if (state === "applied") setPicked(picked.filter((p) => p.id !== job.id));
     const i = jobs.indexOf(job);
     setAt([...jobs.slice(i + 1), ...jobs.slice(0, i)].find((j) => after[j.id] === "todo")?.id ?? null);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -42,10 +44,12 @@ export default function ApplyQueue({ jobs, resumes }: { jobs: QueueJob[]; resume
   }
 
   const resume = job ? resumes.find((r) => r.id === chosen[job.id]) ?? null : null;
-  const suggested = job ? bestResume(job, resumes) : null;
+  const suggested = job ? match(job) : null;
   const missing = job && resume ? missingSkills(job.skills, resume.skills) : [];
   const portal = job ? PORTAL_NAMES[job.portal] ?? "the portal" : "";
-  const makeHref = job ? `/jobs/resumes?role=${encodeURIComponent(job.title.replace(/\(.*?\)/g, "").trim().slice(0, 60))}&back=${encodeURIComponent(here)}` : "";
+  const makeRole = role || (job ? titleRole(job.title.replace(/\(.*?\)/g, "")) : "");
+  const makeHref = `/jobs/resumes?role=${encodeURIComponent(makeRole)}&back=${encodeURIComponent(here)}`;
+  const useForAll = (id: string) => { setChosen(Object.fromEntries(jobs.map((j) => [j.id, id]))); setAsk(false); };
   const step = "rounded-2xl border border-slate-200 bg-white p-4 md:p-5";
 
   return (
@@ -65,12 +69,27 @@ export default function ApplyQueue({ jobs, resumes }: { jobs: QueueJob[]; resume
         </aside>
       )}
 
-      {!job ? (
+      {ask ? (
+        <section aria-labelledby="need-resume" className="h-fit rounded-2xl border-2 border-indigo-300 bg-white p-5 md:p-7">
+          <FileText size={26} className="text-indigo-600" />
+          <h2 id="need-resume" className="mt-3 text-xl font-bold text-slate-900">First, your {role} resume</h2>
+          <p className="mt-1 max-w-xl text-sm leading-6 text-slate-600">You searched for {role} jobs, and you have no resume for this role yet. {jobs.length > 1 ? `Make it once and use it for all ${jobs.length} jobs.` : "Make it once and use it for every job of this kind."}</p>
+          <Link href={makeHref} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"><FileText size={16} /> Make my {role} resume</Link>
+          <div className="mt-6 border-t border-slate-200 pt-4">
+            <p className="text-sm font-semibold text-slate-800">Or go on without a new one</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {resumes.length > 1 && <select aria-label="Resume to use" value={other} onChange={(e) => setOther(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900">{resumes.map((r) => <option key={r.id} value={r.id}>{r.target_role}</option>)}</select>}
+              {resumes.length > 0 && <button type="button" onClick={() => useForAll(other)} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{resumes.length > 1 ? "Use this resume" : `Use my ${resumes[0].target_role} resume`}</button>}
+              <button type="button" onClick={() => useForAll("")} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">I have my own file</button>
+            </div>
+          </div>
+        </section>
+      ) : !job ? (
         <section className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
           <CheckCircle2 size={36} className="mx-auto text-emerald-600" />
           <h2 className="mt-3 text-xl font-bold text-slate-900">{applied === jobs.length ? "All done" : `You applied to ${applied} of ${jobs.length} jobs`}</h2>
           <p className="mt-1 text-sm text-slate-600">{applied === jobs.length ? "Every job in this list is marked as applied." : "Click a skipped job in the list if you want to open it now."}</p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2"><Link href="/jobs/applications" className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white">See my applications</Link><Link href="/jobs" className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700">Find more jobs</Link></div>
+          <div className="mt-5 flex flex-wrap justify-center gap-2"><Link href="/jobs/applications" className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white">See my applications</Link><Link href={back} className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700">Find more jobs</Link></div>
         </section>
       ) : (
         <div className="min-w-0 space-y-4">
@@ -83,11 +102,11 @@ export default function ApplyQueue({ jobs, resumes }: { jobs: QueueJob[]; resume
             ) : (
               <>
                 <label className="mt-3 block text-xs font-semibold text-slate-600">Resume for this job
-                  <select value={chosen[job.id]} onChange={(e) => setChosen({ ...chosen, [job.id]: e.target.value })} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 sm:max-w-md"><option value="">I will use my own file</option>{resumes.map((r) => <option key={r.id} value={r.id}>{r.target_role}{suggested?.id === r.id ? " (best match)" : ""}</option>)}</select>
+                  <select value={chosen[job.id]} onChange={(e) => setChosen({ ...chosen, [job.id]: e.target.value })} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 sm:max-w-md"><option value="">I will use my own file</option>{resumes.map((r) => <option key={r.id} value={r.id}>{r.target_role}{suggested?.id === r.id ? (role ? " (made for this role)" : " (best match)") : ""}</option>)}</select>
                 </label>
                 {resume && <div className="mt-3 flex flex-wrap gap-2"><a href={`/api/resumes/${resume.id}?format=pdf`} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white"><Download size={16} /> Download PDF</a><a href={`/api/resumes/${resume.id}?format=docx`} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700"><Download size={16} /> Download Word</a></div>}
                 {missing.length > 0 && resume && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm leading-6 text-amber-950">This job asks for <b>{missing.join(", ")}</b>, which your resume does not mention. <Link href={`/jobs/resumes/${resume.id}?back=${encodeURIComponent(here)}`} className="font-semibold underline">Add only what you really know</Link></p>}
-                {!suggested && <p className="mt-3 text-sm text-slate-600">None of your resumes is for this kind of role. <Link href={makeHref} className="font-semibold text-indigo-700 underline">Make one for this role</Link></p>}
+                {!suggested && <p className="mt-3 text-sm text-slate-600">You have no {makeRole} resume yet. <Link href={makeHref} className="font-semibold text-indigo-700 underline">Make one for this role</Link></p>}
               </>
             )}
           </section>
