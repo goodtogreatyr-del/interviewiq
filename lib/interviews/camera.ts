@@ -55,3 +55,27 @@ export const VIDEO_MODE_LABELS: Record<string, string> = {
   full: "Voice and camera (full interview)",
   student_choice: "Let each student choose",
 };
+
+// Browsers report a blocked camera or microphone with terse names like "NotAllowedError" or
+// "Permission denied", which tells a student nothing. These messages say what to press.
+export function mediaErrorMessage(error: unknown, wantedCamera: boolean): string {
+  const name = (error as { name?: string } | null)?.name ?? "";
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  const what = wantedCamera ? "camera and microphone" : "microphone";
+
+  if (name === "NotAllowedError" || /permission denied|not allowed/i.test(raw)) {
+    return `Your browser is blocking the ${what}. Click the camera or lock icon at the left of the address bar, set Camera and Microphone to Allow, then reload this page and start again.`;
+  }
+  if (name === "NotFoundError" || /not found|no device/i.test(raw)) {
+    return wantedCamera
+      ? "No camera was found on this device. Choose Voice only, or connect a webcam and try again."
+      : "No microphone was found. Connect one and try again.";
+  }
+  if (name === "NotReadableError" || /in use|could not start/i.test(raw)) {
+    return `Another app is already using your ${what}. Close Zoom, Meet or any other call and try again.`;
+  }
+  if (name === "SecurityError") {
+    return "This page must be opened directly over https for the camera to work. Open the site in a normal browser tab and try again.";
+  }
+  return raw || `The ${what} could not be started.`;
+}
