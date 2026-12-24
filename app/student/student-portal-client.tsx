@@ -8,6 +8,7 @@ import HrVoiceInterview from "./hr-voice-interview";
 import HrReportHistory from "./hr-report-history";
 import DomainVoiceInterview from "./domain-voice-interview";
 import DomainReportHistory from "./domain-report-history";
+import HowItWorks from "./how-it-works";
 import MyVideos from "./my-videos";
 import GrowthDashboard from "./growth-dashboard";
 
@@ -137,6 +138,7 @@ export default function StudentPortal() {
           <p className="mt-3 text-xs leading-5 text-slate-400">Your chosen domain, industry{practiceMode === "standard" ? "" : ", role and company"} are saved with this practice session so the assessment uses the correct context.</p>
         </section>}
 
+        <HowItWorks />
         <QuotaBanner track={track} />
 
         {track === "hr" ? <><HrVoiceInterview consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} specializationOther={specializationOther.trim()} industryOther={industryOther.trim()} practiceMode={practiceMode} targetRole={trimmedRole} targetCompany={trimmedCompany} jobDescription={trimmedJd} targetedReady={!targetedProblem} consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /><DomainReportHistory /></>}

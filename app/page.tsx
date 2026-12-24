@@ -36,8 +36,8 @@ export default async function Home() {
     {
       title: "Interview Stack",
       text: isStudent && !isTeam
-        ? "Practice HR and domain interviews with an AI interviewer, then see your growth and what to fix."
-        : "Interview practice results, student growth, batch-wise gaps and the placement Copilot.",
+        ? "Practice HR and domain interviews by voice or video with an AI interviewer, then see your growth, your video analysis and what to fix."
+        : "Interview practice results, video interviews with on-camera analysis, student growth, batch-wise gaps and the placement Copilot.",
       icon: <GraduationCap size={26} />,
       href: isTeam ? "/workspace/overview" : "/student",
       cta: "Open INTERVIEWIQ",

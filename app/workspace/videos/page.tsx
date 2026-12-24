@@ -56,7 +56,7 @@ export default async function VideoInterviewsPage({ searchParams }: { searchPara
       <div className="mx-auto max-w-5xl">
         <Link href="/workspace/overview" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-indigo-600"><ArrowLeft size={15} /> Placement overview</Link>
         <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-slate-900">Video interviews</h1>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">Open a student to watch the interview and read the on-camera analysis. Videos are deleted after 15 days; the analysis stays.</p>
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">Open a student to watch the interview and read the on-camera analysis. A report needs at least {MIN_ANSWERS} answers from the student. Videos are deleted after 15 days; the analysis stays.</p>
 
         <form method="get" className="mt-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1.4fr_1fr_1fr_auto] lg:items-end">
           <label className="text-xs font-semibold text-slate-600">Student name<input name="q" defaultValue={q} className={select} /></label>
