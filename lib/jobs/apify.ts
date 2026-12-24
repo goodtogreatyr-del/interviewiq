@@ -17,8 +17,8 @@ export function actorPath(actorId: string): string {
 
 export type ApifyRun = { id: string; status: string; defaultDatasetId: string };
 
-export async function startRun(actorId: string, input: Record<string, unknown>, maxItems?: number | null): Promise<ApifyRun> {
-  const params = new URLSearchParams({ timeout: "900" });
+export async function startRun(actorId: string, input: Record<string, unknown>, maxItems?: number | null, seconds = 900): Promise<ApifyRun> {
+  const params = new URLSearchParams({ timeout: String(seconds) });
   if (maxItems && maxItems > 0) params.set("maxItems", String(maxItems));
   const response = await fetch(`${BASE}/acts/${encodeURIComponent(actorPath(actorId))}/runs?${params}`, {
     method: "POST",

@@ -46,7 +46,7 @@ export default async function Home() {
     {
       title: "Job Search Stack",
       text: isTeam
-        ? "Choose the job portals, keywords, cities and volume. Fresh jobs are collected daily for your students."
+        ? "See which roles students search for, set the daily search limits and choose the job portals."
         : "Fresh jobs from Naukri, LinkedIn and more, filtered for you. Apply in one click.",
       icon: <Briefcase size={26} />,
       href: isTeam ? "/jobs/admin" : jobsOpen ? "/jobs" : null,

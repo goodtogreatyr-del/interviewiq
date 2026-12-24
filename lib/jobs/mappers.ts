@@ -27,19 +27,19 @@ export type MapResult = { job: CleanJob | null; reason?: string };
 
 const KEYS = {
   title: ["title", "jobTitle", "job_title", "position", "role", "name", "designation"],
-  company: ["companyName", "company", "company_name", "employer", "organization", "organisationName", "hiringOrganization", "companyDetails.name", "author.name", "authorName"],
+  company: ["companyName", "company", "company_name", "employer", "organization", "organisationName", "hiringOrganization", "companyDetail.name", "companyDetails.name", "author.name", "authorName"],
   location: ["location", "locations", "city", "jobLocation", "placeholders.location", "formattedLocation", "locationName", "address", "cities"],
   link: ["jobUrl", "jdURL", "jobLink", "applyUrl", "url", "link", "jobPostingUrl", "postUrl", "linkedinUrl", "canonicalUrl", "detailUrl"],
   description: ["description", "jobDescription", "descriptionText", "descriptionPlain", "shortDescription", "content", "text", "body"],
   experience: ["experience", "experienceText", "experienceRange", "workExperience", "exp", "requiredExperience"],
-  expMin: ["minimumExperience", "minExperience", "experienceMin", "min_experience", "experienceFrom"],
-  expMax: ["maximumExperience", "maxExperience", "experienceMax", "max_experience", "experienceTo"],
+  expMin: ["minimumExperience", "experienceMinYears", "minExperience", "experienceMin", "min_experience", "experienceFrom"],
+  expMax: ["maximumExperience", "experienceMaxYears", "maxExperience", "experienceMax", "max_experience", "experienceTo"],
   salary: ["salary", "salaryText", "salaryRange", "compensation", "salaryInfo", "salaryDetail", "salary_range", "ctc"],
-  salaryMin: ["minSalary", "salaryMin", "minimumSalary", "salary.min", "salary.minValue"],
-  salaryMax: ["maxSalary", "salaryMax", "maximumSalary", "salary.max", "salary.maxValue"],
+  salaryMin: ["salaryMinLpa", "minSalary", "salaryMin", "minimumSalary", "salary.min", "salary.minValue"],
+  salaryMax: ["salaryMaxLpa", "maxSalary", "salaryMax", "maximumSalary", "salary.max", "salary.maxValue"],
   posted: ["postedDate", "postedAt", "posted", "datePosted", "createdDate", "publishedAt", "postedOn", "date", "createdAt", "listedAt", "footerPlaceholderLabel", "postedTime", "postedAgo", "posted_at.date"],
-  skills: ["tagsAndSkills", "skills", "keySkills", "tags", "requiredSkills", "skillsRequired"],
-  workMode: ["workplaceTypes", "workMode", "workplaceType", "remoteType", "jobType", "employmentType", "wfhType"]
+  skills: ["tagsAndSkills", "skills", "keySkills", "tags", "requiredSkills", "skillsRequired", "keySkills.other", "keySkills.preferred", "mandatorySkills"],
+  workMode: ["wfhLabel", "workplaceTypes", "workMode", "workplaceType", "remoteType", "jobType", "employmentType", "wfhType"]
 } as const;
 
 function getPath(obj: unknown, path: string): unknown {
@@ -56,7 +56,8 @@ function pick(row: Record<string, unknown>, field: keyof typeof KEYS, fieldMap?:
   const list = typeof override === "string" ? [override, ...KEYS[field]] : Array.isArray(override) ? [...override.map(String), ...KEYS[field]] : [...KEYS[field]];
   for (const key of list) {
     const value = getPath(row, key);
-    if (value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0)) return value;
+    // an object without readable text (Naukri keySkills) is passed over, so the next name in the list is tried
+    if (value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0) && !(typeof value === "object" && !Array.isArray(value) && !flatText(value))) return value;
   }
   return undefined;
 }

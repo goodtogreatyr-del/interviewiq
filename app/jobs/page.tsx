@@ -10,9 +10,9 @@ import { createClient } from "@/lib/supabase/server";
 import JobActions from "./job-actions";
 import JobFilters from "./job-filters";
 import JobTabs from "./job-tabs";
-import AskJobs from "./ask-jobs";
+import LiveSearch from "./live-search";
 import { SelectBar, SelectBox, SelectPage } from "./select-jobs";
-import { FIELD_NAMES, PORTAL_NAMES, REGULAR_PORTALS, searchWords, supportOf, titleFilters, toFacets, type Facets } from "@/lib/jobs/board";
+import { FIELD_NAMES, PORTAL_NAMES, REGULAR_PORTALS, searchWords, supportOf, notInTitle, titleFilters, toFacets, type Facets } from "@/lib/jobs/board";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +80,6 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const number = (v: string) => (v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null);
   const hotAsked = one(sp.type) === "hot";
   const exp = hotAsked || can.experience ? number(one(sp.exp)) : null;
-  const days = [1, 3, 7].includes(Number(one(sp.days))) ? Number(one(sp.days)) : null;
   const minSalary = !hotAsked && can.salary ? number(one(sp.salary)) : null;
   const sort = !hotAsked && can.salary && one(sp.sort) === "salary" ? "salary" : "new";
   const type = one(sp.type) === "hot" ? "hot" : "regular";
@@ -95,19 +94,15 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   type JobRow = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   // filters shared by both lists
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const common = (qb: any, inTitle = false) => {
+  const common = (qb: any, part: "all" | "title" | "rest" = "all") => {
     qb = qb.eq("closed", false);
     const words = searchWords(q); // every word must be there, in any order
-    if (inTitle) for (const f of titleFilters(words)) qb = qb.or(f);
+    if (part === "title") for (const f of titleFilters(words)) qb = qb.or(f);
     else for (const w of words) qb = qb.filter("search_text", "imatch", w);
+    if (part === "rest" && words.length) qb = qb.or(notInTitle(words));
     // hot posts often name no place: they stay, shown after the city matches
-    if (cityLike && !cityError) qb = qb.or([...(/\bncr\b/i.test(cityLike) ? NCR : [cityLike]).map((c) => `city.ilike.%${c}%`), ...(type === "hot" ? ["city.eq.India"] : [])].join(","));
+    if (cityLike && !cityError) qb = qb.or([...(/\bncr\b/i.test(cityLike) ? NCR : NCR.includes(cityLike) ? [cityLike, "Delhi NCR"] : [cityLike]).map((c) => `city.ilike.%${c}%`), ...(type === "hot" ? ["city.eq.India"] : [])].join(","));
     if (exp !== null) qb = qb.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
-    if (days) {
-      // the date the job was posted (the same one the card shows); the day we found it only when the portal gave none
-      const since = new Date(Date.now() - days * 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-      qb = qb.or(`posted_date.gte.${since},and(posted_date.is.null,first_seen.gte.${since})`);
-    }
     // a job that states no salary (or no experience, above) is not dropped: that filter is simply ignored for it
     if (minSalary !== null) qb = qb.or(`salary_max.gte.${minSalary},and(salary_max.is.null,salary_min.gte.${minSalary}),has_salary.is.false`);
     return qb;
@@ -117,8 +112,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
 
   let jobs: JobRow[] = [];
   let count = 0;
-  let related: "none" | "only" | "included" = "none"; // jobs that match in the skills or details, not in the title
-  let relatedMore = 0;
+  let exact = 0; // how many jobs match in the title; these come first, then the related ones
+  let pageStart = 0;
   const fieldOf = (j: JobRow) => {
     const c = (j.category as string) || "other";
     if (c !== "other") return c;
@@ -152,25 +147,29 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     count = jobs.length;
   } else {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const board = (qb: any, inTitle: boolean) => { let x = common(qb, inTitle).in("portal", portal ? [portal] : REGULAR_PORTALS); if (category) x = x.eq("category", category); return x; };
-    let inTitle = false;
+    const board = (qb: any, part: "all" | "title" | "rest") => { let x = common(qb, part).in("portal", portal ? [portal] : REGULAR_PORTALS); if (category) x = x.eq("category", category); return x; };
+    const load = async (part: "all" | "title" | "rest", from: number, size: number) => {
+      let query = board(supabase.from("jobs").select("*", { count: "exact" }), part);
+      if (minSalary !== null && sort !== "salary") query = query.order("has_salary", { ascending: false });
+      if (exp !== null) query = query.order("has_experience", { ascending: false });
+      query = sort === "salary"
+        ? query.order("salary_max", { ascending: false, nullsFirst: false })
+        : query.order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false });
+      const res = await query.order("id").range(from, from + size - 1);
+      return { rows: (res.data ?? []) as JobRow[], count: (res.count ?? 0) as number };
+    };
+    pageStart = (page - 1) * PAGE_SIZE;
     if (searchWords(q).length) {
-      const [t, a] = await Promise.all([true, false].map((v) => board(supabase.from("jobs").select("id", { count: "exact", head: true }), v)));
-      const exact = t.count ?? 0, all = a.count ?? 0;
-      inTitle = exact > 0 && one(sp.related) !== "1";
-      related = exact === 0 ? (all ? "only" : "none") : inTitle ? "none" : "included";
-      relatedMore = inTitle ? Math.max(0, all - exact) : 0;
+      const totals = await Promise.all((["title", "rest"] as const).map(async (part) => { const { count: n } = await board(supabase.from("jobs").select("id", { count: "exact", head: true }), part); return (n ?? 0) as number; }));
+      exact = totals[0];
+      count = totals[0] + totals[1];
+      if (pageStart < exact) jobs = (await load("title", pageStart, Math.min(PAGE_SIZE, exact - pageStart))).rows;
+      const left = PAGE_SIZE - jobs.length;
+      if (left > 0 && totals[1] > 0 && pageStart < count) jobs = [...jobs, ...(await load("rest", Math.max(0, pageStart - exact), left)).rows];
+    } else {
+      const res = await load("all", pageStart, PAGE_SIZE);
+      jobs = res.rows; count = res.count;
     }
-    let query = board(supabase.from("jobs").select("*", { count: "exact" }), inTitle);
-    if (minSalary !== null && sort !== "salary") query = query.order("has_salary", { ascending: false });
-    if (exp !== null) query = query.order("has_experience", { ascending: false });
-    query = sort === "salary"
-      ? query.order("salary_max", { ascending: false, nullsFirst: false })
-      : query.order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false });
-    const from = (page - 1) * PAGE_SIZE;
-    const res = await query.range(from, from + PAGE_SIZE - 1);
-    jobs = ((res.data ?? []) as JobRow[]).filter((j) => !looksForeign(String(j.city ?? "")));
-    count = res.count ?? 0;
   }
 
   const ids = (jobs ?? []).map((j) => j.id as string);
@@ -180,20 +179,22 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const byJob = new Map((actions ?? []).map((a) => [a.job_id, a]));
 
   const total = count;
-  const hasFilters = Boolean(q || city || category || portal || exp !== null || days || minSalary !== null);
+  const hasFilters = Boolean(q || city || category || portal || exp !== null || minSalary !== null);
   const tabTotal = type === "hot" ? hotTotal : regTotal;
   const pages = type === "hot" ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", hk, hq, q, city, category, portal, exp: exp ?? "", days: days ?? "", salary: minSalary ?? "", related: related === "included" ? "1" : "", sort })) {
+  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", hk, hq, q, city, category, portal, exp: exp ?? "", salary: minSalary ?? "", sort })) {
     if (v !== "" && v !== "new") params.set(k, String(v));
   }
   const pageHref = (p: number) => `/jobs?${new URLSearchParams([...params, ["page", String(p)]]).toString()}`;
   const without = (key: string) => { const x = new URLSearchParams(params); x.delete(key); const qs = x.toString(); return qs ? `/jobs?${qs}` : "/jobs"; };
   const chips = [
     q && { key: "q", text: `“${q}”` }, type === "regular" && city && { key: "city", text: city }, portal && { key: "portal", text: PORTALS[portal] }, category && { key: "category", text: FIELD_LABEL[category] },
-    exp !== null && { key: "exp", text: exp === 0 ? "Fresher" : `${exp} ${exp === 1 ? "year" : "years"} experience` }, days && { key: "days", text: days === 1 ? "Since yesterday" : `Last ${days} days` },
+    exp !== null && { key: "exp", text: exp === 0 ? "Fresher" : `${exp} ${exp === 1 ? "year" : "years"} experience` },
     minSalary !== null && { key: "salary", text: `${minSalary} LPA or more` },
   ].filter(Boolean) as { key: string; text: string }[];
+  const { data: past } = type === "regular" ? await supabase.from("job_searches").select("role").order("times_requested", { ascending: false }).limit(200) : { data: null };
+  const searched = [...new Set((past ?? []).map((x) => String(x.role)))];
   const { data: mine } = isTeam ? { data: null } : await supabase.from("job_student_actions").select("job_id").eq("applied", true);
   const selectable = type === "regular" && !isTeam ? jobs.filter((j) => !byJob.get(j.id as string)?.applied).map((j) => ({ id: j.id as string, title: String(j.title), portal: String(j.portal) })) : [];
 
@@ -225,7 +226,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         )}
 
         <JobFilters key={params.toString()} hot={type === "hot"} hk={hk} hq={hq} facets={facets}
-          values={{ q, city, category, portal, exp: exp === null ? "" : String(exp), days: days ? String(days) : "", salary: minSalary === null ? "" : String(minSalary), sort }} />
+          searched={searched} values={{ q, city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />
         {type === "regular" && cityError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{cityError} The city was left out of this search.</p>}
         {chips.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold">
@@ -234,22 +235,17 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           </div>
         )}
 
+        {type === "regular" && searchWords(q).length > 0 && !cityError && <LiveSearch key={`${q}|${cityLike}`} role={q} city={cityLike} />}
+
         {total === 0 && hasFilters && tabTotal > 0 ? (
           <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            Nothing matches these filters, but this tab has <b>{tabTotal}</b> {type === "hot" ? "hiring post" : "job"}{tabTotal === 1 ? "" : "s"} without them. Try a broader role, remove the city or choose a longer “Posted” period.
+            {type === "hot" ? <>Nothing matches these filters, but this tab has <b>{tabTotal}</b> hiring {tabTotal === 1 ? "post" : "posts"} without them. Try a broader role.</> : <>No saved job matches yet. New jobs from the portals will appear here if they are found. You can also try a broader role or remove a filter.</>}
             <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="ml-2 font-bold text-indigo-700 underline">Clear filters and show all</Link>
           </div>
         ) : (
-          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : "No jobs yet.") : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} found`}</p>
+          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : "No jobs yet.") : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} found${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
         )}
 
-        {type === "regular" && q && (related === "only" || relatedMore > 0 || total < 10) && (
-          <div className="mt-2 space-y-1 text-sm text-slate-600">
-            {related === "only" && <p>No job has “{q}” in its title right now. These jobs mention it in the skills or details.</p>}
-            {relatedMore > 0 && <p><Link href={`/jobs?${new URLSearchParams([...params, ["related", "1"]]).toString()}`} className="font-semibold text-indigo-700 underline">Also show {relatedMore} related {relatedMore === 1 ? "job" : "jobs"}</Link> that mention it in the skills or details.</p>}
-            {!isTeam && total < 10 && <p><AskJobs key={q} role={q} /></p>}
-          </div>
-        )}
         {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectable} />}
         <ul className="mt-3 space-y-3">
           {(jobs ?? []).map((job, idx) => {
@@ -259,6 +255,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             const meta = [years(job.exp_min, job.exp_max) ?? (type === "regular" ? "Experience not mentioned" : null), money(job.salary_min, job.salary_max) ?? (type === "regular" && minSalary !== null ? "Salary not mentioned" : null), job.remote_type].filter(Boolean) as string[];
             return (
               <Fragment key={job.id as string}>
+              {type === "regular" && searchWords(q).length > 0 && pageStart + idx === exact && total > exact && <li className="pt-4 text-sm font-bold text-slate-900">Related jobs <span className="font-normal text-slate-500">found for this search, with a different title</span></li>}
               {newGroup && <li className="pt-3 text-xs font-extrabold uppercase tracking-widest text-orange-600">{FIELD_LABEL[field] ?? "Other"} <span className="text-slate-400">· {jobs.filter((j) => fieldOf(j) === field).length}</span></li>}
               <li className={`rounded-2xl border bg-white p-4 shadow-soft md:p-5 ${type === "hot" ? "border-orange-200" : "border-slate-200"}`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">

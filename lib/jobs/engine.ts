@@ -1,5 +1,6 @@
 import { startRun, getRun, getItems, apifyConfigured } from "./apify";
 import { buildContext, fillTemplate } from "./template";
+
 import { mapRow, type CleanJob } from "./mappers";
 
 // Orchestrates the daily job pull. Everything the scheduler needs goes through secret-checked database
@@ -35,8 +36,17 @@ type CronPlan = { college_id: string; lookback_days: number; max_parallel_runs: 
 type Pending = {
   id: string; kind: string; status: string; keyword: string | null; apify_run_id: string | null;
   dataset_id: string | null; input: Record<string, unknown> | null; max_items: number | null;
-  actor_id: string | null; field_map: Record<string, unknown> | null;
+  actor_id: string | null; field_map: Record<string, unknown> | null; template?: unknown;
 };
+type Fill = { keyword: string; cities: string[]; days: number; max_jobs: number; last_day: boolean };
+
+// A student search is stored as plain facts. The request for the actor is made here, from the source's own template.
+export function searchInput(template: unknown, fill: Fill): Record<string, unknown> {
+  const city = fill.cities[0] ?? "";
+  const ctx = buildContext({ keyword: fill.keyword, city, cities: fill.cities, expMin: 0, expMax: 3, maxJobs: fill.max_jobs, days: fill.days });
+  // LinkedIn only knows 24 hours, a week or a month
+  return fillTemplate(template, { ...ctx, linkedin_date: fill.last_day ? "past24Hours" : "pastWeek" });
+}
 
 export type QueuedRun = { plan_id: string | null; source_id: string; kind: string; keyword: string; max_items: number; input: Record<string, unknown> };
 
@@ -81,9 +91,9 @@ export type TickResult = {
   waiting: number; message?: string;
 };
 
-export async function tick(secret: string, opts: { plan: boolean }): Promise<TickResult> {
+export async function tick(secret: string, opts: { plan: boolean; fast?: boolean }): Promise<TickResult> {
   const result: TickResult = { purged: 0, queued: 0, started: 0, collected: 0, failed: 0, waiting: 0 };
-  result.purged = await rpc<number>("jobs_purge", { p_secret: secret });
+  if (!opts.fast) result.purged = await rpc<number>("jobs_purge", { p_secret: secret });
   const cfg = await rpc<CronPlan>("jobs_cron_plan", { p_secret: secret });
 
   if (opts.plan) result.queued = await queueRuns(secret, buildRuns(cfg), "cron", true);
@@ -101,11 +111,12 @@ export async function tick(secret: string, opts: { plan: boolean }): Promise<Tic
       const info = await getRun(run.apify_run_id!);
       if (info.status === "SUCCEEDED") {
         const raw = await getItems(info.defaultDatasetId, Math.min(2000, (run.max_items ?? 200) + 50));
+        const fill = (run.input as { _fill?: Fill } | null)?._fill;
         const ctx = (run.input as { _ctx?: { city?: string; keyword?: string; terms?: string[] } } | null)?._ctx;
         const jobs: CleanJob[] = [];
         let rejected = 0;
         for (const row of raw) {
-          const mapped = mapRow(row, { kind: run.kind, keyword: run.keyword, city: ctx?.city ?? null, fieldMap: run.field_map, terms: ctx?.terms ?? null });
+          const mapped = mapRow(row, { kind: run.kind, keyword: run.keyword, city: ctx?.city ?? fill?.cities[0] ?? null, fieldMap: run.field_map, terms: ctx?.terms ?? null });
           if (mapped.job) jobs.push(mapped.job);
           else rejected += 1;
         }
@@ -134,10 +145,12 @@ export async function tick(secret: string, opts: { plan: boolean }): Promise<Tic
       result.failed += 1;
       continue;
     }
+    if (!(await rpc<boolean>("jobs_run_claim", { p_secret: secret, p_run: run.id }))) continue; // another call already took it
     try {
-      const { _ctx, ...input } = (run.input ?? {}) as Record<string, unknown>;
+      const { _ctx, _fill, ...plain } = (run.input ?? {}) as Record<string, unknown>;
       void _ctx;
-      const started = await startRun(run.actor_id, input, run.max_items);
+      const input = _fill ? searchInput(run.template, _fill as Fill) : plain;
+      const started = await startRun(run.actor_id, input, run.max_items, _fill ? 300 : 900);
       await rpc("jobs_run_update", { p_secret: secret, p_run: run.id, p_status: "running", p_apify_run: started.id, p_dataset: started.defaultDatasetId, p_error: null });
       result.started += 1;
       slots -= 1;

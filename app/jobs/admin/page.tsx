@@ -53,7 +53,7 @@ export default async function JobsAdminPage() {
         </div>
         <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-slate-900">Job Search setup</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Pick the Apify actor for each portal, add keywords, cities and volume, then switch the student board on.
+          Students search for the roles they want. Here you set the limits, choose the portals and switch the student board on.
           {!isLeader && " You have view-only access."}
         </p>
         <AdminClient canEdit={isLeader} />

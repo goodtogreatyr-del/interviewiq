@@ -12,16 +12,19 @@ export function toFacets(raw: unknown): Facets {
 
 // A filter is offered only when the portal's own jobs carry that detail. At least half of them must have it.
 export function supportOf(f: Facets, portal: string): { experience: boolean; salary: boolean } {
-  const enough = (p: string, key: "experience" | "salary") => { const x = f.portals[p]; return Boolean(x && x.jobs > 0 && x[key] / x.jobs >= 0.5); };
+  const enough = (p: string, key: "experience" | "salary") => { const x = f.portals[p]; return x && x.jobs > 0 ? x[key] / x.jobs >= 0.5 : !(p === "linkedin" && key === "experience"); };
   const list = portal ? [portal] : REGULAR_PORTALS;
   return { experience: list.some((p) => enough(p, "experience")), salary: list.some((p) => enough(p, "salary")) };
 }
 
+const FILLER = new Set(["job", "jobs", "hiring", "vacancy", "vacancies", "opening", "openings", "fresher", "freshers", "for", "in", "at", "a", "an", "the", "and", "or", "of", "to", "with"]);
 // "marketing analyst" becomes two word-start patterns, so "HR" does not match "through" and word order does not matter.
 export function searchWords(q: string): string[] {
-  return q.toLowerCase().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).slice(0, 6).map((w) => `\\m${w.replace(/^[^\p{L}\p{N}]+/u, "").replace(/[.,&-]+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+  return q.toLowerCase().split(/\s+/).filter((w) => !FILLER.has(w)).filter((w) => /[\p{L}\p{N}]/u.test(w)).slice(0, 6).map((w) => `\\m${w.replace(/^[^\p{L}\p{N}]+/u, "").replace(/[.,&-]+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 }
 // Every word in the title or the company name. Used first, so that "marketing executive" shows marketing executives
 // before jobs that only mention marketing somewhere in the details.
 export const titleFilters = (words: string[]) => words.map((w) => { const v = `"${w.replace(/\\/g, "\\\\")}"`; return `title.imatch.${v},company.imatch.${v}`; });
+// The jobs a wider search adds after the title matches.
+export const notInTitle = (words: string[]) => `not.and(${titleFilters(words).map((f) => `or(${f})`).join(",")})`;
 export const uuidList = (v: string) => [...new Set(v.split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)))].slice(0, MAX_SELECTED);
