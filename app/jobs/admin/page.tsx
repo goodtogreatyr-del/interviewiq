@@ -63,7 +63,7 @@ export default async function JobsAdminPage() {
         {collegeId && <VideoAccessPanel collegeId={collegeId} canEdit={isLeader} deepReady={deepReady} />}
 
         {snapshot && (
-          <section className="mt-12 border-t border-slate-200 pt-10">
+          <section id="system-health" className="mt-12 scroll-mt-6 border-t border-slate-200 pt-10">
             <h2 className="text-xl font-extrabold tracking-tight text-slate-900">System health and tech help</h2>
             <p className="mt-1 text-sm text-slate-500">Live status of the whole platform, the errors it recorded, and step-by-step fixes. Ask Techie Hustle whenever something looks wrong.</p>
             <div className="mt-5"><HealthPanel snapshot={snapshot} collegeId={collegeId} canManage={isLeader} /></div>

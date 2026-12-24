@@ -60,7 +60,7 @@ export async function GET(request: Request) {
         const t = trackScores(items);
         return [s.batch, s.section, s.name, s.email, yes(items, "hr"), yes(items, "domain"), yes(items, "voice"), yes(items, "video"), [...new Set(items.flatMap((i) => (i.domain ? [i.domain] : [])))].join(", "), graded(t.hr.avg), graded(t.domain.avg), graded(t.camera.avg), items[0] ? day(items[0].date) : "Never"];
       })),
-      { name: "Count by section", rows: [["Batch", "Section", "Students", ...KINDS.map((k) => k.label), "HR score", "Domain score", "On camera"], ...sectionRows(scoped).map((r) => { const t = trackScores(r.data.interviews); return [r.batch, r.section ?? "Whole batch", r.data.students.length, ...KINDS.map((k) => givenIds(r.data, k.id).size), graded(t.hr.avg), graded(t.domain.avg), graded(t.camera.avg)]; })] },
+      { name: "Count by section", rows: [["Batch", "Section", "Students", ...KINDS.map((k) => k.label), "HR score", "Domain score", "On camera"], ...sectionRows(scoped).map((r) => { const t = trackScores(r.data.interviews); return [r.batch, r.section ?? r.only ?? "Whole batch", r.data.students.length, ...KINDS.map((k) => givenIds(r.data, k.id).size), graded(t.hr.avg), graded(t.domain.avg), graded(t.camera.avg)]; })] },
     ];
   }
   const file = `${title}`.replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-").slice(0, 90) || "report";

@@ -80,7 +80,7 @@ export const RUNBOOK: Fix[] = [
     title: "A student has used all their interviews",
     when: "A student sees: you have used all 5 practice interviews of this type.",
     steps: [
-      "Open the System health page.",
+      "Open Manage job search and scroll down to System health.",
       "In the box called Give one student extra interviews, choose the student.",
       "Choose HR or Domain, choose how many extra, and press Save.",
     ],
@@ -91,7 +91,7 @@ export const RUNBOOK: Fix[] = [
     title: "An interview finished but no report appeared",
     when: "Assessed after completion is well below 100 percent, or a student says their report is missing.",
     steps: [
-      "Open the System health page and read the recent errors list. Look for hr-assess or domain-assess.",
+      "Open Manage job search and scroll down to System health and read the recent errors list. Look for hr-assess or domain-assess.",
       "If the error mentions the model or a rate limit, the OpenAI account hit a limit. Check usage at platform.openai.com.",
       "If there is no error at all, the student most likely closed the tab before the interview finished.",
     ],

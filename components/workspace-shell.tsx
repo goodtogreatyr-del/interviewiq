@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Activity, BarChart3, BookOpen, FileText, GraduationCap, HeartPulse, TrendingUp, Users, Video } from "lucide-react";
+import { Activity, BarChart3, FileText, GraduationCap, TrendingUp, Users, Video } from "lucide-react";
 
 const NAV = [
   ["Dashboard", "/workspace/overview", BarChart3],
@@ -9,8 +9,6 @@ const NAV = [
   ["Improvement hub", "/workspace/improvement", TrendingUp],
   ["Students", "/workspace/students", Users],
   ["Interview activity", "/workspace/activity", Video],
-  ["Interview tracks", "/workspace/tracks", BookOpen],
-  ["System health", "/workspace/health", HeartPulse],
 ] as const;
 
 // The placement team's menu, in one place for every page.

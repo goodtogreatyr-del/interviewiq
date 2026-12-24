@@ -1,44 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, CheckCircle2, Clock3, GraduationCap, LockKeyhole, Settings, ShieldCheck, Users, Video } from "lucide-react";
 
-export const dynamic = "force-dynamic";
-
-const sections: Record<string, { title: string; subtitle: string; icon: React.ElementType; items: { title: string; description: string; status: string }[] }> = {
-  students: { title: "Students", subtitle: "Explore the student roster workspace.", icon: Users, items: [{ title: "Student directory", description: "Search, filter, and review enrolled students by batch and specialization.", status: "Planned" }, { title: "Student profiles", description: "View authorized interview history, feedback, and readiness trends.", status: "Planned" }, { title: "Bulk import", description: "Prepare a validated CSV workflow for college student enrollment.", status: "Planned" }] },
-  activity: { title: "Interview activity", subtitle: "Monitor practice sessions and completion.", icon: Video, items: [{ title: "Live session monitor", description: "Track scheduled, in-progress, completed, and interrupted sessions.", status: "Planned" }, { title: "Interview history", description: "Review session metadata and authorized assessment summaries.", status: "Planned" }] },
-  analytics: { title: "Analytics & reports", subtitle: "Turn practice evidence into actionable placement preparation insights.", icon: BarChart3, items: [{ title: "Cohort readiness", description: "Compare readiness trends across batches and specializations.", status: "Planned" }, { title: "Skill gap analysis", description: "Identify recurring strengths and development areas from rubric evidence.", status: "Planned" }, { title: "Weekly placement brief", description: "Prepare a concise weekly summary for the Placement Head.", status: "Planned" }] },
-  tracks: { title: "Interview tracks", subtitle: "Review the HR and Domain practice tracks currently available to students.", icon: BookOpen, items: [{ title: "HR interview", description: "Student-facing voice practice for behavioral, leadership, teamwork, conflict, and career-goal questions. College-level customization is not available on this page.", status: "Available to students" }, { title: "Domain interview", description: "Student-facing voice practice across Finance, Marketing, Sales & Distribution, HR, Operations, Business Analytics, and Strategy & Consulting.", status: "Available to students" }, { title: "Industry context", description: "Banking, FMCG, Information Technology, E-commerce, Manufacturing, and Consulting can be selected within the Domain interview.", status: "Available in Domain track" }] },
-  schedules: { title: "Schedules", subtitle: "Plan interview windows for a cohort.", icon: CalendarDays, items: [{ title: "Batch schedule", description: "Create interview windows and communicate availability to students.", status: "Planned" }, { title: "Reminders", description: "Send controlled reminders for upcoming and incomplete practice sessions.", status: "Planned" }] },
-  access: { title: "Access & roles", subtitle: "Design secure access for each college workspace.", icon: ShieldCheck, items: [{ title: "Placement Head", description: "Institution-level oversight and authorized cohort reporting.", status: "Planned" }, { title: "Placement staff", description: "Scoped access to assigned batches and student reports.", status: "Planned" }, { title: "Student", description: "Access only to their own practice sessions and feedback.", status: "Planned" }] },
-  settings: { title: "Settings", subtitle: "Manage institution preferences and workspace configuration.", icon: Settings, items: [{ title: "Institution profile", description: "College identity, academic calendar, and batch configuration.", status: "Planned" }, { title: "Privacy & retention", description: "Define consent, access, retention, and deletion policies before launch.", status: "Required before launch" }, { title: "Notifications", description: "Configure the weekly placement summary and operational alerts.", status: "Planned" }] }
-};
-
-export default async function WorkspaceSection({ params }: { params: Promise<{ section: string }> }) {
-  const { section } = await params;
-
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) redirect("/login");
-
-  const { data: memberships, error: membershipError } = await supabase
-    .from("college_memberships")
-    .select("college_id, role")
-    .eq("user_id", user.id)
-    .in("role", ["college_admin", "placement_head", "placement_staff"])
-    .limit(2);
-
-  if (membershipError || !memberships?.length) {
-    return <main className="grid min-h-screen place-items-center bg-slate-50 p-6"><section className="max-w-lg rounded-2xl border border-slate-200 bg-white p-8"><h1 className="text-xl font-bold text-slate-900">Placement workspace unavailable</h1><p className="mt-2 text-sm leading-6 text-slate-600">An active placement-team membership is required to view this workspace.</p><Link href="/login" className="mt-5 inline-flex rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Return to login</Link></section></main>;
-  }
-
-  if (memberships.length > 1) {
-    return <main className="grid min-h-screen place-items-center bg-slate-50 p-6"><section className="max-w-lg rounded-2xl border border-amber-200 bg-white p-8"><h1 className="text-xl font-bold text-slate-900">Choose an institution</h1><p className="mt-2 text-sm leading-6 text-slate-600">This account is linked to more than one college. An institution switcher is required before opening a workspace, so institutional data is never combined accidentally.</p><Link href="/workspace/overview" className="mt-5 inline-flex rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Return to overview</Link></section></main>;
-  }
-
-  const data = sections[section];
-  if (!data) return <main className="min-h-screen bg-slate-50 p-8"><div className="mx-auto max-w-3xl rounded-2xl bg-white p-8"><h1 className="text-2xl font-bold">Page not found</h1><Link href="/workspace/overview" className="mt-4 inline-flex text-indigo-600">Return to overview</Link></div></main>;
-  const Icon = data.icon;
-  return <main className="min-h-screen bg-[#f6f7fb] px-5 py-8 md:px-10"><div className="mx-auto max-w-5xl"><Link href="/workspace/overview" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-indigo-600"><ArrowLeft size={16}/> Back to placement overview</Link><header className="mt-8 rounded-3xl bg-slate-900 p-8 text-white md:p-10"><div className="flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10 text-indigo-200"><Icon size={24}/></div><span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-indigo-100">INTERVIEWIQ workspace</span></div><h1 className="mt-6 text-3xl font-bold tracking-tight">{data.title}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">{data.subtitle}</p></header>{section === "tracks" ? <div className="mt-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><LockKeyhole className="mt-0.5 shrink-0" size={18}/><p><strong>Track catalog only.</strong> HR and Domain voice interviews are available in the student experience. This placement-team page is informational; college-level controls for enabling tracks, editing question sets, changing interview settings, or customizing assessment rubrics are not available yet.</p></div> : <div className="mt-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><LockKeyhole className="mt-0.5 shrink-0" size={18}/><p><strong>Preview workspace.</strong> The capabilities listed here are planned and do not currently perform live operations or change institutional records.</p></div>}<div className="mt-6 grid gap-4 md:grid-cols-2">{data.items.map((item) => <article key={item.title} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><div className="flex items-start justify-between gap-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><CheckCircle2 size={20}/></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{item.status}</span></div><h2 className="mt-5 font-bold text-slate-900">{item.title}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{item.description}</p></article>)}</div><div className="mt-8 rounded-2xl border border-indigo-100 bg-indigo-50 p-6"><div className="flex items-center gap-2 font-semibold text-indigo-950"><GraduationCap size={19}/> Product principle</div><p className="mt-2 text-sm leading-6 text-indigo-900">Assessment insights should support student development—not act as an automated hiring decision. Access to individual reports must be authorized and transparent.</p><Link href="/workspace/overview" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:text-indigo-900">Return to overview <ArrowUpRight size={15}/></Link></div></div></main>;
+// Any workspace address without a page of its own goes to the dashboard.
+export default function WorkspaceSection() {
+  redirect("/workspace/overview");
 }

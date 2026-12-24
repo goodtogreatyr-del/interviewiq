@@ -64,14 +64,17 @@ export function trackScores(interviews: DashInterview[]) {
   };
 }
 
-export type SectionRow = { batch: string; section: string | null; data: DashData };
-// A total row for each batch, followed by its sections.
+export type SectionRow = { batch: string; section: string | null; only?: string; data: DashData };
+// A total row for each batch, followed by its sections. With a single section the two rows would be identical,
+// so there is one row, and `only` names that section.
 export function sectionRows(d: DashData): SectionRow[] {
   return batchesOf(d).flatMap((batch) => {
     const inBatch = scopeTo(d, batch, "");
+    const sections = sortSections(inBatch.students.map((s) => s.section));
+    if (sections.length === 1) return [{ batch, section: null, only: sections[0], data: inBatch }];
     return [
       { batch, section: null, data: inBatch },
-      ...sortSections(inBatch.students.map((s) => s.section)).map((section) => ({ batch, section, data: scopeTo(inBatch, batch, section) })),
+      ...sections.map((section) => ({ batch, section, data: scopeTo(inBatch, batch, section) })),
     ];
   });
 }
