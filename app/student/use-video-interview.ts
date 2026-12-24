@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { startFrameCapture, type FrameCapture } from "@/lib/interviews/camera";
 import { startRecorder, type Recorder, type Recording } from "@/lib/interviews/recorder";
 import { RECORDING_FIELDS, type InterviewMode, type RecordingInfo } from "@/lib/interviews/modes";
+import type { InterviewerId } from "@/lib/interviews/interviewers";
 import type { PresenceData } from "@/lib/interviews/presence";
 
 type UploadState = "idle" | "uploading" | "saved" | "failed";
@@ -19,6 +20,9 @@ export function useVideoInterview() {
   const [notice, setNotice] = useState("");
   const [recording, setRecording] = useState<RecordingInfo | null>(null);
   const [presence, setPresence] = useState<{ data: PresenceData; overall: number } | null>(null);
+  const [interviewer, setInterviewer] = useState<InterviewerId>("female");
+  const [canChooseInterviewer, setCanChooseInterviewer] = useState(false);
+  const [voice, setVoice] = useState<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const capture = useRef<FrameCapture | null>(null);
   const recorder = useRef<Recorder | null>(null);
@@ -26,6 +30,13 @@ export function useVideoInterview() {
   const uploading = useRef<Promise<void>>(Promise.resolve());
   const interview = useRef("");
   const active = useRef(false);
+
+  useEffect(() => {
+    void createClient().rpc("get_my_interviewer").then(({ data }) => {
+      setCanChooseInterviewer(data === "student_choice");
+      if (data === "male" || data === "female") setInterviewer(data);
+    });
+  }, []);
 
   useEffect(() => {
     void createClient().rpc("get_my_interview_quota").then(({ data }) => {
@@ -139,6 +150,7 @@ export function useVideoInterview() {
     setRecording(null);
     setPresence(null);
     setDeviceOk(false);
+    setVoice(null);
   }
 
   function dispose() {
@@ -147,9 +159,9 @@ export function useVideoInterview() {
   }
 
   return {
-    mode, setMode, modes, consent, setConsent, deviceOk, setDeviceOk, upload, notice, recording, presence, videoRef, constraints,
+    interviewer, setInterviewer, canChooseInterviewer, mode, setMode, modes, consent, setConsent, deviceOk, setDeviceOk, upload, notice, recording, presence, videoRef, constraints,
     ready: deviceOk && (mode === "audio" || consent),
-    begin, addVoice: (voice: MediaStream) => recorder.current?.addVoice(voice), finish, save, review, reset, dispose,
+    begin, voice, addVoice: (stream: MediaStream) => { setVoice(stream); recorder.current?.addVoice(stream); }, finish, save, review, reset, dispose,
   };
 }
 export type VideoInterview = ReturnType<typeof useVideoInterview>;

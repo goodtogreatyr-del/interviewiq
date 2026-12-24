@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { interviewerFrom, seniorPersona } from "@/lib/interviews/interviewers";
 import { serverIceServers } from "@/lib/interviews/webrtc";
 import { logAppError } from "@/lib/errors";
 import { createHash } from "crypto";
@@ -8,7 +9,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  let body: { consentAccepted?: boolean };
+  let body: { interviewer?: string; consentAccepted?: boolean };
   try {
     body = await request.json();
   } catch {
@@ -58,6 +59,10 @@ export async function POST(request: Request) {
     `MBA specialization: ${profile.specialization ?? "Not provided"}`,
   ].join("\n");
 
+  // the college decides; the student's pick counts only where the college leaves it to them
+  const { data: persona } = await supabase.rpc("get_my_interviewer");
+  const interviewer = persona === "student_choice" ? body.interviewer : persona;
+
   const instructions = `You are INTERVIEWIQ, a professional MBA HR interviewer conducting a practice interview in English.
 The candidate context is:
 ${studentContext}
@@ -98,7 +103,7 @@ Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do
         session: {
           type: "realtime",
           model: "gpt-realtime-2.1",
-          instructions,
+          instructions: instructions + seniorPersona(interviewer),
           output_modalities: ["audio"],
           audio: {
             input: {
@@ -114,7 +119,7 @@ Do not switch to Hindi or mix languages unless the candidate explicitly asks. Do
                 interrupt_response: true,
               },
           },
-            output: { voice: "marin" },
+            output: { voice: interviewerFrom(interviewer).voice },
           },
           max_output_tokens: 1200,
         },

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import VideoSetup, { UploadStatus } from "./video-setup";
 import { useVideoInterview } from "./use-video-interview";
 import VideoReport from "@/components/video-report";
+import InterviewStage from "./interview-stage";
+import { INTERVIEWERS } from "@/lib/interviews/interviewers";
 import EndControls, { TooShort } from "./end-controls";
 import { createAnswerTracker, MIN_ANSWERS } from "@/lib/interviews/last-answer";
 import { mediaErrorMessage } from "@/lib/interviews/camera";
@@ -88,7 +90,7 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
         fetch("/api/interviews/hr/token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ consentAccepted }),
+          body: JSON.stringify({ consentAccepted, interviewer: video.interviewer }),
         }),
         navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -229,6 +231,12 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
     setMuted(next);
   }
 
+  const controls = (
+    <>
+      <button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17}/> : <Mic size={17}/>} {muted ? "Unmute microphone" : "Mute microphone"}</button><EndControls answers={answers} onEnd={() => void endInterview()} /><span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17}/> Speak naturally; you can interrupt the interviewer.</span>
+    </>
+  );
+
   return (
     <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
       <div className="flex items-center justify-between gap-3">
@@ -238,8 +246,8 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
       {status === "idle" && <VideoSetup video={video} />}
       {status === "idle" && <button onClick={() => { if (!consentAccepted) { onBlockedStart?.(); return; } void startInterview(); }} disabled={!video.ready} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Mic size={17}/> Start HR interview</button>}
       {status === "connecting" && <div role="status" aria-live="polite" className="mt-5 flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4"><span className="mt-1.5 h-3 w-3 shrink-0 animate-pulse rounded-full bg-indigo-500" /><div><p className="text-sm font-semibold text-indigo-900">Hang on, your interview is starting in a few seconds…</p><p className="mt-1 text-sm leading-5 text-indigo-800">Allow microphone access if your browser asks. When the interviewer greets you, answer naturally.</p></div></div>}
-      {status === "live" && <div className="mt-5 flex flex-wrap gap-3"><button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17}/> : <Mic size={17}/>} {muted ? "Unmute microphone" : "Mute microphone"}</button><EndControls answers={answers} onEnd={() => void endInterview()} /><span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17}/> Speak naturally; you can interrupt the interviewer.</span></div>}
-      <video ref={video.videoRef} playsInline muted className={`mt-5 w-56 rounded-xl border border-slate-200 bg-slate-900 ${video.mode !== "audio" && (status === "live" || status === "connecting") ? "" : "hidden"}`} />
+      {status === "live" && video.mode === "audio" && <div className="mt-5 flex flex-wrap items-center gap-3">{controls}</div>}
+      <InterviewStage active={video.mode !== "audio" && (status === "connecting" || status === "live")} connecting={status === "connecting"} videoRef={video.videoRef} voice={video.voice} interviewer={INTERVIEWERS[video.interviewer].label} caption={transcript.at(-1) ?? null} message={error || video.notice} controls={status === "live" ? controls : <span className="text-sm text-slate-600">Look at the camera and sit comfortably. The interviewer will greet you in a few seconds.</span>} />
       {status === "ending" && <p className="mt-5 text-sm text-slate-600">Saving the final transcript entries and completing your interview…</p>}
       {status === "ended" && <div className="mt-5">{answers < MIN_ANSWERS ? <TooShort answers={answers} /> : <p className="text-sm text-slate-600">Your interview has ended. The transcript save has been processed. Generate your practice assessment when ready.</p>}<div className="mt-4 flex flex-wrap gap-3">{answers >= MIN_ANSWERS && <button onClick={generateAssessment} disabled={assessing || !!assessment} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Sparkles size={17}/>{assessing ? "Generating assessment…" : assessment ? "Assessment generated" : "Generate my HR assessment"}</button>}<button onClick={startAnotherInterview} disabled={assessing || video.upload === "uploading"} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Start another interview</button></div></div>}
       {status === "ended" && <UploadStatus video={video} />}

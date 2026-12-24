@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import AdminClient from "./admin-client";
 import HealthPanel from "@/components/health-panel";
+import InterviewerSetting from "@/components/interviewer-setting";
 import VideoAccessPanel from "@/components/video-access-panel";
 import { getHealthSnapshot } from "@/lib/health/server";
 
@@ -38,7 +39,10 @@ export default async function JobsAdminPage() {
   const collegeId = (ownMembership?.college_id as string | undefined) ?? "";
   const snapshot = collegeId ? await getHealthSnapshot(supabase, collegeId) : null;
 
-  const deepReady = await deepModelReady();
+  const [deepReady, { data: college }] = await Promise.all([
+    deepModelReady(),
+    supabase.from("colleges").select("interviewer_persona").eq("id", collegeId || "00000000-0000-0000-0000-000000000000").maybeSingle(),
+  ]);
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-4 py-8 md:px-10">
@@ -53,6 +57,8 @@ export default async function JobsAdminPage() {
           {!isLeader && " You have view-only access."}
         </p>
         <AdminClient canEdit={isLeader} />
+
+        {collegeId && <InterviewerSetting collegeId={collegeId} current={(college?.interviewer_persona as string | undefined) ?? "female"} canEdit={isLeader} />}
 
         {collegeId && <VideoAccessPanel collegeId={collegeId} canEdit={isLeader} deepReady={deepReady} />}
 

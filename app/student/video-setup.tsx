@@ -2,6 +2,7 @@
 
 import DeviceCheck from "./device-check";
 import type { VideoInterview } from "./use-video-interview";
+import { INTERVIEWERS, type InterviewerId } from "@/lib/interviews/interviewers";
 import { MODE_LABELS, MODE_NOTES, RECORDING_DAYS } from "@/lib/interviews/modes";
 
 // Choose a mode, agree to the recording, pass the device check. Modes the placement team has not enabled are not shown.
@@ -19,6 +20,15 @@ export default function VideoSetup({ video }: { video: VideoInterview }) {
             </button>
           ))}
         </div>
+        {video.canChooseInterviewer && <>
+        <p className="mt-4 text-sm font-semibold text-slate-800">Who should interview you?</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {(Object.keys(INTERVIEWERS) as InterviewerId[]).map((id) => (
+            <button key={id} type="button" onClick={() => video.setInterviewer(id)} aria-pressed={video.interviewer === id}
+              className={`rounded-xl border bg-white px-3 py-2.5 text-left text-sm font-semibold text-slate-900 ${video.interviewer === id ? "border-indigo-500 ring-2 ring-indigo-100" : "border-slate-200 hover:border-slate-300"}`}>{INTERVIEWERS[id].label}</button>
+          ))}
+        </div>
+        </>}
         {video.mode !== "audio" && (
           <label className="mt-3 flex items-start gap-3 rounded-xl bg-violet-50 p-3 text-xs leading-5 text-violet-900">
             <input type="checkbox" checked={video.consent} onChange={(e) => video.setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { interviewerFrom, seniorPersona } from "@/lib/interviews/interviewers";
 import { serverIceServers } from "@/lib/interviews/webrtc";
 import { logAppError } from "@/lib/errors";
 import { createHash } from "crypto";
@@ -40,7 +41,7 @@ type DomainRequest = {
   targetCompany?: string;
   targetRole?: string;
   jobDescription?: string;
-  consentAccepted?: boolean;
+  interviewer?: string; consentAccepted?: boolean;
 };
 
 // Remove control characters and collapse whitespace so user text cannot break the prompt layout.
@@ -235,6 +236,10 @@ JOB_DESCRIPTION>>>`}
 ${targetCompany ? `COMPANY CLARITY (this takes priority over every other opening instruction): If the company name is an abbreviation or short generic name, could refer to more than one company, is a group or conglomerate running several different businesses, or is unfamiliar to you, your FIRST question after the welcome must be ONE short clarifying question (which exact company, business or division this role is in). Do not ask anything else first. Then continue using their answer. The candidate's selected industry is the reference: do not argue with it and never guess facts about the company.\n` : ""}Keep to one question at a time and keep the interview a fair practice assessment, not a hiring decision.
 `;
 
+  // the college decides; the student's pick counts only where the college leaves it to them
+  const { data: persona } = await supabase.rpc("get_my_interviewer");
+  const interviewer = persona === "student_choice" ? body.interviewer : persona;
+
   const instructions = `You are INTERVIEWIQ, a professional MBA domain interviewer conducting a structured practice interview in English.
 
 Candidate context:
@@ -297,7 +302,7 @@ Assess only relevant answer content and reasoning. Do not infer ability from acc
         session: {
           type: "realtime",
           model: "gpt-realtime-2.1",
-          instructions,
+          instructions: instructions + seniorPersona(interviewer),
           output_modalities: ["audio"],
           audio: {
             input: {
@@ -313,7 +318,7 @@ Assess only relevant answer content and reasoning. Do not infer ability from acc
                 interrupt_response: true,
               },
             },
-            output: { voice: "marin" },
+            output: { voice: interviewerFrom(interviewer).voice },
           },
           max_output_tokens: 1200,
         },
