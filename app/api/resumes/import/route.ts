@@ -50,7 +50,11 @@ How resume software (ATS) reads a resume, so follow it:
 - Dates in one form everywhere, for example "Jan 2022 - Mar 2024" or "Jan 2022 - Present".
 
 Writing:
-- summary: 2 or 3 sentences, 40 to 60 words. Start with the role and real experience in a form such as "${role} candidate with 5 years in telecom sales and channel partner management" or, for a fresher, "MBA (Marketing) student seeking a ${role} role, with internship experience in ...". Then name 2 or 3 strengths for this role that the resume proves, with the industry or a number where the resume gives one. No "I", and no empty words such as hardworking, dynamic, passionate, results-driven, demonstrated expertise, proven track record or self-motivated.
+- summary: 2 or 3 sentences, 40 to 60 words, names "${role}" exactly once. Never call the student a ${role} unless that was really a job title in the resume.
+  Experienced: "Sales and business development leader from telecom and internet companies, seeking a ${role} role. ..." Fresher: "MBA (Marketing) student seeking a ${role} role, with internship experience in ...".
+  Then 2 or 3 concrete strengths for this role that the resume proves, each with the industry, the kind of customer or a number taken from the resume.
+  Never work out a total (years of experience, money, people) that the resume does not state.
+  No "I". No empty phrases: hardworking, dynamic, passionate, results-driven, skilled in, demonstrated expertise, proven track record, strong record, driving growth, self-motivated, team player.
 - experience and projects: latest first. 3 to 5 points for a job, 2 or 3 for a project, at most 24 words each. Each point starts with a different plain action verb (Sold, Managed, Built, Grew, Handled, Opened, Trained, Analysed) and says what was done, for whom or how much, and the result if the resume gives one. Keep every number from the old resume. Never drop a whole job.
 - skills: 8 to 14 short names, those most useful for ${role} first. Only skills the old resume shows.
 - education: latest first, with degree, institute, year and marks as written.
