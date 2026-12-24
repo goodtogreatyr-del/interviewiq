@@ -1,34 +1,35 @@
-// Camera support for video interviews. No video file is ever recorded or uploaded: the browser takes still
-// frames while the interview runs, sends them once for the presence review, and drops them.
-//
-// Two depths, chosen by the college:
-//   frames - a light check, one picture every 20 seconds, up to 10.
-//   full   - a picture every 5 seconds, evenly thinned to 40 before sending, so the review can follow how
-//            the candidate held up over the whole interview without shipping megabytes.
+import type { VideoMode } from "./modes";
 
-export type CaptureMode = "frames" | "full";
+// Pictures for the presence review. They are kept in the browser while the interview runs, sent once, and
+// dropped. (The recording itself is separate, see recorder.ts.)
+//   frames       - a picture every 20 seconds, up to 24 sent, each large enough to read expression.
+//   full, deep   - a picture every 5 seconds, up to 48 sent.
+// The whole interview is always covered: pictures are thinned evenly, never cut off at the end.
 
-const PROFILE: Record<CaptureMode, { every: number; keep: number; send: number; width: number; quality: number }> = {
-  frames: { every: 20000, keep: 10, send: 10, width: 512, quality: 0.6 },
-  full: { every: 5000, keep: 160, send: 40, width: 384, quality: 0.5 },
+export type Frame = { t: number; image: string };
+
+const PROFILE = {
+  light: { every: 20000, keep: 180, send: 24, width: 640, quality: 0.65 },
+  close: { every: 5000, keep: 600, send: 48, width: 512, quality: 0.55 },
 };
 
-export type FrameCapture = { stop: () => void; frames: () => string[]; mode: CaptureMode };
+export type FrameCapture = { stop: () => void; frames: () => Frame[] };
 
-// Keep the first, the last and an even spread in between, so the whole interview is represented.
-function thin(items: string[], target: number): string[] {
+function thin(items: Frame[], target: number): Frame[] {
   if (items.length <= target) return items;
   const step = (items.length - 1) / (target - 1);
   return Array.from({ length: target }, (_, i) => items[Math.round(i * step)]);
 }
 
-export function startFrameCapture(video: HTMLVideoElement, mode: CaptureMode = "frames"): FrameCapture {
-  const profile = PROFILE[mode];
-  const shots: string[] = [];
+export function startFrameCapture(video: HTMLVideoElement, mode: VideoMode): FrameCapture {
+  const profile = mode === "frames" ? PROFILE.light : PROFILE.close;
+  const shots: Frame[] = [];
   const canvas = document.createElement("canvas");
+  const startedAt = Date.now();
+  let stopped = false;
 
   const grab = () => {
-    if (shots.length >= profile.keep) return;
+    if (stopped || shots.length >= profile.keep) return;
     const w = video.videoWidth;
     const h = video.videoHeight;
     if (!w || !h) return;
@@ -37,24 +38,22 @@ export function startFrameCapture(video: HTMLVideoElement, mode: CaptureMode = "
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    shots.push(canvas.toDataURL("image/jpeg", profile.quality));
+    shots.push({ t: Math.round((Date.now() - startedAt) / 1000), image: canvas.toDataURL("image/jpeg", profile.quality) });
   };
 
-  const first = window.setTimeout(grab, 6000);
+  const first = window.setTimeout(grab, 3000);
   const timer = window.setInterval(grab, profile.every);
   return {
-    mode,
-    stop: () => { window.clearTimeout(first); window.clearInterval(timer); grab(); },
+    stop: () => {
+      if (stopped) return;
+      grab();
+      stopped = true;
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    },
     frames: () => thin(shots, profile.send),
   };
 }
-
-export const VIDEO_MODE_LABELS: Record<string, string> = {
-  audio_only: "Voice only",
-  frames: "Voice and camera (light check)",
-  full: "Voice and camera (full interview)",
-  student_choice: "Let each student choose",
-};
 
 // Browsers report a blocked camera or microphone with terse names like "NotAllowedError" or
 // "Permission denied", which tells a student nothing. These messages say what to press.

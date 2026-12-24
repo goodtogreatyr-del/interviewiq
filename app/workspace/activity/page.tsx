@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  Activity,
+import { Camera, Activity,
   ArrowLeft,
   BarChart3,
   BookOpen,
@@ -55,6 +54,7 @@ const nav = [
   ["Overview", "/workspace/overview", BarChart3],
   ["Students", "/workspace/students", Users],
   ["Interview activity", "/workspace/activity", Video],
+  ["Video interviews", "/workspace/videos", Camera],
   ["Analytics & reports", "/workspace/analytics", Activity],
   ["Improvement hub", "/workspace/improvement", TrendingUp],
   ["Interview tracks", "/workspace/tracks", BookOpen],

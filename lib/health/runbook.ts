@@ -6,6 +6,18 @@ export type Fix = { id: string; title: string; when: string; steps: string[]; no
 
 export const RUNBOOK: Fix[] = [
   {
+    id: "video-not-saving",
+    title: "Interview videos are not saving",
+    when: "Students see that the video could not be saved, or video-upload errors appear in the error list.",
+    steps: [
+      "Ask the student to check the internet and press Try saving again before closing the page.",
+      "If it happens to many students, open supabase.com and the project interviewiq-production.",
+      "Open Storage, then the interview-videos bucket, and check how much space is used.",
+      "The free Supabase plan holds 1 GB in total, about 25 to 50 interviews. If it is full, upgrade the plan.",
+    ],
+    note: "Videos are deleted automatically after 15 days. The score and the analysis are saved separately and are not lost.",
+  },
+  {
     id: "database-down",
     title: "Database light is red",
     when: "Students cannot sign in, pages show errors, or the health check says database: false.",

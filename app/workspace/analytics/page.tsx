@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  Activity,
+import { Camera, Activity,
   ArrowLeft,
   BarChart3,
   BookOpen,
@@ -13,6 +12,7 @@ import {
   Video, HeartPulse } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { PRESENCE_LABELS } from "@/lib/interviews/presence";
+import { MODE_LABELS } from "@/lib/interviews/modes";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +39,7 @@ const NAV = [
   ["Overview", "/workspace/overview", BarChart3],
   ["Students", "/workspace/students", Users],
   ["Interview activity", "/workspace/activity", Video],
+  ["Video interviews", "/workspace/videos", Camera],
   ["Analytics & reports", "/workspace/analytics", Activity],
   ["Improvement hub", "/workspace/improvement", TrendingUp],
   ["Interview tracks", "/workspace/tracks", BookOpen],
@@ -158,7 +159,7 @@ export default async function PlacementAnalyticsPage() {
     supabase.rpc("get_placement_analytics", { p_college_id: membership.college_id }),
     supabase.rpc("get_presence_analytics", { p_college_id: membership.college_id }),
   ]);
-  const presence = presenceResult.data as { video_reports: number; average: number | null; dimensions: Array<{ dimension: string; average_score: number }>; by_section: Array<{ label: string; count: number; average_score: number }>; by_domain: Array<{ label: string; count: number; average_score: number }>; by_batch: Array<{ label: string; count: number; average_score: number }> } | null;
+  const presence = presenceResult.data as { video_reports: number; average: number | null; phases: { start?: number; middle?: number; end?: number }; by_mode: Array<{ mode: string; count: number; average_score: number }>; dimensions: Array<{ dimension: string; average_score: number }>; by_section: Array<{ label: string; count: number; average_score: number }>; by_domain: Array<{ label: string; count: number; average_score: number }>; by_batch: Array<{ label: string; count: number; average_score: number }> } | null;
 
   if (collegeResult.error || analyticsResult.error) {
     console.error("Placement analytics query failed", {
@@ -276,10 +277,28 @@ export default async function PlacementAnalyticsPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-bold text-slate-900">On-camera presence</h2>
-                <p className="mt-1 text-sm text-slate-500">From interviews where the student chose the camera. Still frames are reviewed and discarded; no video is stored.</p>
+                <p className="mt-1 text-sm text-slate-500">From every video interview, all three modes together. <Link href="/workspace/videos" className="font-semibold text-violet-700 hover:underline">Watch videos and read each report</Link></p>
               </div>
               {presence?.average != null && <div className="text-right"><span className="text-3xl font-bold text-violet-700">{presence.average}</span><span className="text-sm text-slate-500"> / 100</span><p className="text-xs text-slate-400">{presence.video_reports} video {presence.video_reports === 1 ? "interview" : "interviews"}</p></div>}
             </div>
+            {presence && presence.video_reports > 0 && (
+              <div className="mt-6 grid gap-6 lg:grid-cols-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-800">By interview mode</h3>
+                  <ul className="mt-2 space-y-1.5">{presence.by_mode.map((r) => (
+                    <li key={r.mode} className="flex items-baseline justify-between gap-3 text-sm"><Link href={`/workspace/videos?mode=${r.mode}`} className="text-slate-600 hover:text-violet-700 hover:underline">{MODE_LABELS[r.mode] ?? r.mode}</Link><span className="font-semibold text-slate-900">{r.average_score}<span className="text-xs font-normal text-slate-400">/100 · {r.count}</span></span></li>
+                  ))}</ul>
+                </div>
+                {presence.phases?.start != null && (
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-800">How students hold up through an interview</h3>
+                    <div className="mt-2 grid grid-cols-3 gap-2">{([["First third", presence.phases.start], ["Middle", presence.phases.middle], ["Last third", presence.phases.end]] as const).map(([label, value]) => (
+                      <div key={label} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold text-slate-900">{value ?? "–"}</p></div>
+                    ))}</div>
+                  </div>
+                )}
+              </div>
+            )}
             {presence && presence.video_reports > 0 ? (
               <div className="mt-6 grid gap-6 lg:grid-cols-2">
                 <div>

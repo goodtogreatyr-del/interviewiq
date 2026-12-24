@@ -1,12 +1,27 @@
 import { NextResponse } from "next/server";
-import { getCompetencyGaps, getCopilotContext, getInterviewActivity, getMyInterviewSnapshot, getPlacementSnapshot, rankStudents, type CopilotContext } from "@/lib/copilot/server";
+import { findInterviewVideos, getCompetencyGaps, getCopilotContext, getInterviewActivity, getMyInterviewSnapshot, getPlacementSnapshot, rankStudents, type CopilotContext, type VideoCard } from "@/lib/copilot/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
+const videoTool = {
+  type: "function", name: "find_interview_videos",
+  description: "Find saved interview videos, newest first, with the on-camera score and summary. The app shows a play button under your answer for every available video this returns, so ask only for the videos the user wants (limit 1 for the latest one). Students always get only their own; student_name is for the placement team.",
+  strict: true,
+  parameters: { type: "object", properties: {
+    student_name: { type: ["string", "null"] },
+    interview_type: { type: ["string", "null"], enum: ["HR", "DOMAIN", null] },
+    limit: { type: "integer", minimum: 1, maximum: 8 },
+  }, required: ["student_name", "interview_type", "limit"], additionalProperties: false },
+} as const;
+
+// Play buttons are saved inside the answer as [[video:id|label]], so an old chat still offers its videos.
+const VIDEO_MARK = /\s*\[\[video:[^\]]*\]\]/g;
+
 const placementTools = [
+  videoTool,
   { type: "function", name: "get_placement_snapshot", description: "Retrieve authorized analytics with exact all-time HR and Domain session counts, completed sessions awaiting assessment, saved report counts, separate track averages, track-specific specialization and batch summaries, and monthly trend. Never combine HR and Domain scores.", strict: true, parameters: { type: "object", properties: {}, required: [], additionalProperties: false } },
   { type: "function", name: "get_competency_gaps", description: "Retrieve competency averages and sample counts, sorted lowest score first.", strict: true, parameters: { type: "object", properties: {}, required: [], additionalProperties: false } },
   {
@@ -36,6 +51,7 @@ const placementTools = [
 ] as const;
 
 const studentTools = [
+  videoTool,
   { type: "function", name: "get_my_interview_snapshot", description: "Retrieve only the signed-in student's own recent interview history and saved assessment scores, rubrics, feedback, strengths and improvement areas. Never returns another student's records or transcript.", strict: true, parameters: { type: "object", properties: {}, required: [], additionalProperties: false } },
 ] as const;
 
@@ -52,6 +68,13 @@ async function executeTool(name: string, rawArgs: string, context: CopilotContex
   try { args = JSON.parse(rawArgs) as Record<string, unknown>; }
   catch { throw new Error("Invalid tool arguments."); }
 
+  if (name === "find_interview_videos") {
+    const { student_name, interview_type, limit } = args;
+    if (student_name !== null && typeof student_name !== "string") throw new Error("Student name must be text or null.");
+    if (interview_type !== null && interview_type !== "HR" && interview_type !== "DOMAIN") throw new Error("Choose HR, Domain or both.");
+    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 8) throw new Error("Choose 1 to 8 videos.");
+    return findInterviewVideos(context, { student_name, interview_type, limit });
+  }
   if (name === "get_my_interview_snapshot" && context.role === "student") return getMyInterviewSnapshot(context);
   if (name === "get_placement_snapshot" && context.role !== "student") return getPlacementSnapshot(context);
   if (name === "get_competency_gaps" && context.role !== "student") return getCompetencyGaps(context);
@@ -163,12 +186,14 @@ HR and Domain use different competency rubrics. Never calculate, present, or imp
 When specialization or batch results are provided, preserve the interview_type label and compare only within the same track.
 The rank_students tool returns rankings_by_type. Evaluate the eligible_students and sample_warning separately for each HR and Domain group. If a track has fewer than five eligible students, explicitly say that track's sample is too small to identify top performers or make a meaningful cohort ranking. You may list available records within that track with a clear small-sample warning, but do not call the highest-scoring person a top performer.
 If data is missing or null, explain the limitation rather than guessing. Use concise English. Scores are practice indicators, not hiring decisions. Never assess accent, gender, age, disability, ethnicity, socioeconomic background or other irrelevant traits. Do not make hiring or admissions decisions.
+When the user asks to see, open, play or recall an interview video, call find_interview_videos. Play buttons appear under your answer by themselves: never write links or ids. If several students match a name, list them with their section. If nothing is available, say that videos are kept for 15 days and the analysis stays in the report.
 Excel downloads are available via the Download Excel button. Email sending is not yet connected; never claim it was sent.`;
 
     const tools = isStudent ? studentTools : placementTools;
-    let input: unknown[] = [...priorMessages.map((m) => ({ role: m.role, content: m.content })), { role: "user", content: message }];
+    let input: unknown[] = [...priorMessages.map((m) => ({ role: m.role, content: m.content.replace(VIDEO_MARK, "") })), { role: "user", content: message }];
     let answer = "";
     let callsMade = 0;
+    let videos: VideoCard[] = [];
     for (let round = 0; round < 4; round += 1) {
       const response = await fetch("https://api.openai.com/v1/responses", {
         method: "POST",
@@ -190,11 +215,20 @@ Excel downloads are available via the Download Excel button. Email sending is no
         callsMade += 1;
         if (callsMade > 4 || typeof call.name !== "string" || typeof call.call_id !== "string" || typeof call.arguments !== "string") throw new Error("The safe tool-call limit was reached.");
         const resultData = await executeTool(call.name, call.arguments, context);
-        toolOutputs.push({ type: "function_call_output", call_id: call.call_id, output: JSON.stringify(resultData) });
+        let shown: unknown = resultData;
+        if (call.name === "find_interview_videos") {
+          const { cards, ...rest } = resultData as Awaited<ReturnType<typeof findInterviewVideos>>;
+          videos = cards; // the last search is the one the answer talks about
+          shown = rest;
+        }
+        toolOutputs.push({ type: "function_call_output", call_id: call.call_id, output: JSON.stringify(shown) });
       }
       input = [...input, ...toolOutputs];
     }
     if (!answer) return NextResponse.json({ error: "Please narrow the question so I can answer it safely." }, { status: 422 });
+
+    answer = answer.replace(VIDEO_MARK, "").trim();
+    if (videos.length) answer += "\n\n" + videos.map((v) => `[[video:${v.id}|${v.label}]]`).join("\n");
 
     const { error: saveAssistantError } = await context.supabase.from("copilot_messages").insert({
       conversation_id: conversationId, college_id: context.collegeId, user_id: context.user.id, role: "assistant", content: answer,

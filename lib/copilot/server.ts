@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { canWatch, clock, daysLeft, MODE_LABELS } from "@/lib/interviews/modes";
+import type { PresenceData } from "@/lib/interviews/presence";
 
 export type CopilotRole = "student" | "placement_staff" | "placement_head" | "college_admin";
 export type CopilotContext = {
@@ -62,6 +64,8 @@ type ReportRow = {
   interview_id: string;
   overall_score: number | null;
   rubric_scores: Record<string, number>;
+  presence_overall?: number | null;
+  presence_scores?: PresenceData | null;
   feedback: string | null;
   strengths: string[] | null;
   improvement_areas: string[] | null;
@@ -95,7 +99,7 @@ export async function getMyInterviewSnapshot(context: CopilotContext) {
   if (ids.length) {
     const result = await supabase
       .from("assessment_reports")
-      .select("id, interview_id, overall_score, rubric_scores, feedback, strengths, improvement_areas, recommendations, created_at")
+      .select("id, interview_id, overall_score, rubric_scores, presence_overall, presence_scores, feedback, strengths, improvement_areas, recommendations, created_at")
       .eq("college_id", collegeId)
       .in("interview_id", ids)
       .order("created_at", { ascending: false })
@@ -130,6 +134,8 @@ export async function getMyInterviewSnapshot(context: CopilotContext) {
         report: report ? {
           overall_score: report.overall_score,
           rubric_scores: report.rubric_scores,
+          on_camera_score: report.presence_overall ?? null,
+          on_camera_analysis: report.presence_scores ?? null,
           feedback: report.feedback,
           strengths: report.strengths,
           improvement_areas: report.improvement_areas,
@@ -375,4 +381,44 @@ export async function getInterviewActivity(
     }),
     note: "This is a recent activity slice, not a complete export. Records are restricted by existing row-level security. Sessions with no saved report are labeled awaiting_assessment, not scored zero.",
   };
+}
+
+export type VideoCard = { id: string; label: string };
+
+// Finds saved interview videos. Row-level security limits a student to their own and the placement team to their college.
+export async function findInterviewVideos(context: CopilotContext, filters: { student_name: string | null; interview_type: "HR" | "DOMAIN" | null; limit: number }) {
+  let query = context.supabase.from("interview_recordings")
+    .select("id, interview_id, duration_seconds, expires_at, deleted_at, created_at, student_profiles!inner(full_name, section), interview_sessions!inner(interview_type, media_mode)")
+    .eq("college_id", context.collegeId).order("created_at", { ascending: false }).limit(filters.limit);
+  const name = (filters.student_name ?? "").replace(/[%_\\]/g, "").trim();
+  if (name && context.role !== "student") query = query.ilike("student_profiles.full_name", `%${name}%`);
+  if (filters.interview_type) query = query.eq("interview_sessions.interview_type", filters.interview_type);
+  const { data, error } = await query;
+  if (error) throw new Error("Saved videos could not be searched.");
+
+  type One<T> = T | T[];
+  const one = <T,>(v: One<T>): T => (Array.isArray(v) ? v[0] : v);
+  const rows = (data ?? []) as unknown as Array<{ id: string; interview_id: string; duration_seconds: number; expires_at: string; deleted_at: string | null; created_at: string; student_profiles: One<{ full_name: string; section: string | null }>; interview_sessions: One<{ interview_type: string; media_mode: string }> }>;
+  const { data: reports } = rows.length
+    ? await context.supabase.from("assessment_reports").select("interview_id, overall_score, presence_overall, presence_scores").in("interview_id", rows.map((r) => r.interview_id))
+    : { data: [] };
+  const byInterview = new Map(((reports ?? []) as Array<{ interview_id: string; overall_score: number | null; presence_overall: number | null; presence_scores: PresenceData | null }>).map((r) => [r.interview_id, r]));
+
+  const cards: VideoCard[] = [];
+  const videos = rows.map((r) => {
+    const student = one(r.student_profiles);
+    const session = one(r.interview_sessions);
+    const report = byInterview.get(r.interview_id);
+    const type = session.interview_type === "HR" ? "HR" : "Domain";
+    const date = new Date(r.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+    const watchable = canWatch(r);
+    if (watchable) cards.push({ id: r.id, label: `${context.role === "student" ? "" : `${student.full_name} · `}${type} · ${date} · ${clock(r.duration_seconds)}`.replace(/[\[\]|]/g, " ") });
+    return {
+      student: student.full_name, section: student.section, interview_type: type, mode: MODE_LABELS[session.media_mode], date,
+      available: watchable, days_until_deletion: watchable ? daysLeft(r.expires_at) : 0,
+      spoken_answer_score: report?.overall_score ?? null, on_camera_score: report?.presence_overall ?? null,
+      summary: report?.presence_scores?._summary ?? null, improvements: report?.presence_scores?._improvements ?? [],
+    };
+  });
+  return { videos, cards, note: "Videos are deleted 15 days after the interview. The analysis stays." };
 }

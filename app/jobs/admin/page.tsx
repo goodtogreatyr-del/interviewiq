@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import AdminClient from "./admin-client";
 import HealthPanel from "@/components/health-panel";
-import VideoModeSetting from "@/components/video-mode-setting";
+import VideoAccessPanel from "@/components/video-access-panel";
 import { getHealthSnapshot } from "@/lib/health/server";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +24,6 @@ export default async function JobsAdminPage() {
   const { data: ownMembership } = await supabase.from("college_memberships").select("college_id").eq("user_id", user.id).limit(1).maybeSingle();
   const collegeId = (ownMembership?.college_id as string | undefined) ?? "";
   const snapshot = collegeId ? await getHealthSnapshot(supabase, collegeId) : null;
-  const { data: collegeRow } = collegeId
-    ? await supabase.from("colleges").select("interview_video_mode").eq("id", collegeId).maybeSingle()
-    : { data: null };
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] px-4 py-8 md:px-10">
@@ -42,7 +39,7 @@ export default async function JobsAdminPage() {
         </p>
         <AdminClient canEdit={isLeader} />
 
-        {collegeId && <VideoModeSetting current={(collegeRow?.interview_video_mode as string) ?? "student_choice"} canEdit={isLeader} />}
+        {collegeId && <VideoAccessPanel collegeId={collegeId} canEdit={isLeader} />}
 
         {snapshot && (
           <section className="mt-12 border-t border-slate-200 pt-10">

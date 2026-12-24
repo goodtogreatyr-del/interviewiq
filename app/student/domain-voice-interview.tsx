@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import DeviceCheck from "./device-check";
-import { mediaErrorMessage, startFrameCapture, type CaptureMode, type FrameCapture } from "@/lib/interviews/camera";
-import PresenceBlock from "./presence-block";
+import VideoSetup, { UploadStatus } from "./video-setup";
+import { useVideoInterview } from "./use-video-interview";
+import VideoReport from "@/components/video-report";
+import { mediaErrorMessage } from "@/lib/interviews/camera";
 import { CONNECTION_HELP, createInterviewPeer, waitForIceGathering } from "@/lib/interviews/webrtc";
 import { Mic, MicOff, PhoneOff, Volume2, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -69,12 +70,7 @@ export default function DomainVoiceInterview({
   const [activeContext, setActiveContext] = useState({ specialization: domainLabel, industry: industryLabel, targetLabel });
   const displayContext = status === "idle" ? { specialization: domainLabel, industry: industryLabel, targetLabel } : activeContext;
 
-  const [cameraMode, setCameraMode] = useState<"off" | CaptureMode>("off");
-  const [videoPolicy, setVideoPolicy] = useState<string>("student_choice");
-  const [deviceOk, setDeviceOk] = useState(false);
-  const [presence, setPresence] = useState<{ scores: Record<string, number>; overall: number; observations: string[]; improvements: string[] } | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const captureRef = useRef<FrameCapture | null>(null);
+  const video = useVideoInterview();
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const channelRef = useRef<RTCDataChannel | null>(null);
@@ -84,7 +80,7 @@ export default function DomainVoiceInterview({
   const supabase = createClient();
 
   useEffect(() => () => {
-    captureRef.current?.stop();
+    video.dispose();
     channelRef.current?.close();
     peerRef.current?.close();
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -111,15 +107,6 @@ export default function DomainVoiceInterview({
       });
   }
 
-  useEffect(() => {
-    void createClient().rpc("get_my_interview_quota").then(({ data }) => {
-      const mode = (data as { video_mode?: string } | null)?.video_mode ?? "student_choice";
-      setVideoPolicy(mode);
-      if (mode === "frames" || mode === "full") setCameraMode(mode);
-      if (mode === "audio_only") setCameraMode("off");
-    });
-  }, []);
-
   async function startInterview() {
     if (!targetedReady) {
       setError("Complete the role details above before starting a targeted interview.");
@@ -144,7 +131,7 @@ export default function DomainVoiceInterview({
         }),
         navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: cameraMode !== "off" ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" } : false,
+          video: video.constraints,
         }),
       ]);
 
@@ -163,19 +150,10 @@ export default function DomainVoiceInterview({
       peerRef.current = peer;
       const remoteAudio = new Audio();
       remoteAudio.autoplay = true;
-      peer.ontrack = (event) => { remoteAudio.srcObject = event.streams[0]; };
-      // only the microphone goes to the interviewer; the camera stays in the browser for still frames
+      peer.ontrack = (event) => { remoteAudio.srcObject = event.streams[0]; video.addVoice(event.streams[0]); };
+      // only the microphone goes to the interviewer
       stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
-      if (cameraMode !== "off" && stream.getVideoTracks().length > 0) {
-        void createClient().rpc("set_interview_media", { p_interview: tokenData.interviewId, p_mode: cameraMode, p_camera_consent: true });
-        const video = videoRef.current;
-        if (video) {
-          video.srcObject = stream;
-          video.muted = true;
-          await video.play().catch(() => {});
-          captureRef.current = startFrameCapture(video, cameraMode);
-        }
-      }
+      await video.begin(stream, tokenData.interviewId);
 
       const channel = peer.createDataChannel("oai-events");
       channelRef.current = channel;
@@ -228,8 +206,8 @@ export default function DomainVoiceInterview({
         }
       };
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Unable to start the domain interview.";
-      setError(message);
+      setError(mediaErrorMessage(caught, video.mode !== "audio"));
+      video.dispose();
       streamRef.current?.getTracks().forEach((track) => track.stop());
       peerRef.current?.close();
       channelRef.current?.close();
@@ -249,6 +227,7 @@ export default function DomainVoiceInterview({
     const endedId = interviewIdRef.current;
 
     setStatus("ending");
+    await video.finish();
     channelRef.current?.close();
     peerRef.current?.close();
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -274,13 +253,15 @@ export default function DomainVoiceInterview({
       setStatus("ended");
       announceCurrentSession(endedId);
     }
+    void video.save();
   }
 
   function startAnotherInterview() {
-    if (status !== "ended" || assessing) return;
+    if (status !== "ended" || assessing || video.upload === "uploading") return;
     interviewIdRef.current = null;
     transcriptWritesRef.current = Promise.resolve();
     transcriptSaveFailedRef.current = false;
+    video.reset();
     setInterviewId(null);
     setTranscript([]);
     setAssessment(null);
@@ -304,24 +285,7 @@ export default function DomainVoiceInterview({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not generate the domain assessment.");
       setAssessment(data.assessment);
-      const frames = captureRef.current?.frames() ?? [];
-      if (frames.length >= 2 && data.reportId) {
-        try {
-          const presenceResponse = await fetch("/api/interviews/presence", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ reportId: data.reportId, frames, mode: captureRef.current?.mode ?? "frames" }),
-          });
-          const presenceData = await presenceResponse.json();
-          if (presenceResponse.ok) {
-            const { _observations, _improvements, _frames, ...scores } = presenceData.presence as Record<string, never>;
-            void _frames;
-            setPresence({ scores: scores as unknown as Record<string, number>, overall: presenceData.overall, observations: (_observations ?? []) as unknown as string[], improvements: (_improvements ?? []) as unknown as string[] });
-          }
-        } catch {
-          // the spoken assessment is already saved; a missing presence review is not worth an error here
-        }
-      }
+      if (data.reportId) await video.review(data.reportId);
       window.dispatchEvent(new Event("interviewiq:domain-report-saved"));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Domain assessment generation failed.");
@@ -348,43 +312,26 @@ export default function DomainVoiceInterview({
         </span>
       </div>
 
-      {status === "idle" && videoPolicy !== "audio_only" && (
-        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-sm font-semibold text-slate-800">How do you want to practise?</p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-3">
-            {([["off", "Voice only", "Microphone alone. Your answers are scored."],
-               ["frames", "Voice and camera", "Adds eye contact, posture, expression, framing and background."],
-               ["full", "Camera, full review", "Checks the whole interview, so it also shows where your presence dropped."]] as const)
-              .filter(([value]) => videoPolicy === "student_choice" || value === "off" || value === videoPolicy)
-              .map(([value, title, note]) => (
-                <button key={value} type="button" onClick={() => { setCameraMode(value as "off" | CaptureMode); setDeviceOk(false); }} aria-pressed={cameraMode === value}
-                  className={`rounded-xl border p-3 text-left ${cameraMode === value ? (value === "off" ? "border-indigo-500 ring-2 ring-indigo-100" : "border-violet-500 ring-2 ring-violet-100") : "border-slate-200"} bg-white`}>
-                  <span className="text-sm font-semibold text-slate-900">{title}</span>
-                  <span className="mt-1 block text-xs leading-5 text-slate-500">{note}</span>
-                </button>
-              ))}
-          </div>
-          {cameraMode !== "off" && <p className="mt-3 rounded-xl bg-violet-50 p-3 text-xs leading-5 text-violet-900">Your video is never recorded, uploaded or saved. The app takes still pictures while you speak, uses them once for presence feedback, and discards them. Only the scores are kept. </p>}
-        </div>
-      )}
-      {status === "idle" && <DeviceCheck needCamera={cameraMode !== "off"} passed={deviceOk} onPass={() => setDeviceOk(true)} />}
-      {status === "idle" && <button onClick={() => { if (!consentAccepted || !targetedReady) { onBlockedStart?.(); return; } void startInterview(); }} disabled={!deviceOk} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Mic size={17} /> {cameraMode !== "off" ? "Start domain interview" : "Start domain interview"}</button>}
+      {status === "idle" && <VideoSetup video={video} />}
+      {status === "idle" && <button onClick={() => { if (!consentAccepted || !targetedReady) { onBlockedStart?.(); return; } void startInterview(); }} disabled={!video.ready} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Mic size={17} /> Start domain interview</button>}
       {status === "connecting" && <div role="status" aria-live="polite" className="mt-5 flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4"><span className="mt-1.5 h-3 w-3 shrink-0 animate-pulse rounded-full bg-indigo-500" /><div><p className="text-sm font-semibold text-indigo-900">Hang on, your interview is starting in a few seconds…</p><p className="mt-1 text-sm leading-5 text-indigo-800">Allow microphone access if your browser asks. When the interviewer greets you, answer naturally.</p></div></div>}
       {status === "live" && <div className="mt-5 flex flex-wrap items-center gap-3">
         <button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17} /> : <Mic size={17} />}{muted ? "Unmute microphone" : "Mute microphone"}</button>
         <button onClick={endInterview} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white"><PhoneOff size={17} /> End interview</button>
         <span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17} /> Work through each question naturally; you can interrupt the interviewer.</span>
       </div>}
-      <video ref={videoRef} playsInline muted className={`mt-5 w-56 rounded-xl border border-slate-200 bg-slate-900 ${cameraMode !== "off" && (status === "live" || status === "connecting") ? "" : "hidden"}`} />
+      <video ref={video.videoRef} playsInline muted className={`mt-5 w-56 rounded-xl border border-slate-200 bg-slate-900 ${video.mode !== "audio" && (status === "live" || status === "connecting") ? "" : "hidden"}`} />
       {status === "ending" && <p className="mt-5 text-sm text-slate-600">Saving transcript entries and completing your domain interview…</p>}
       {status === "ended" && <div className="mt-5">
         <p className="text-sm text-slate-600">Your domain interview has ended. Generate your practice assessment when ready.</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <button onClick={generateAssessment} disabled={assessing || !!assessment || transcriptSaveFailedRef.current} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Sparkles size={17} />{assessing ? "Generating assessment…" : assessment ? "Assessment generated" : "Generate my domain assessment"}</button>
-          <button onClick={startAnotherInterview} disabled={assessing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Start another interview</button>
+          <button onClick={startAnotherInterview} disabled={assessing || video.upload === "uploading"} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Start another interview</button>
         </div>
       </div>}
 
+      {status === "ended" && <UploadStatus video={video} />}
+      {status === "live" && video.notice && <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{video.notice}</p>}
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
       {assessment && <div className="mt-6 space-y-5 border-t border-slate-200 pt-6">
@@ -402,7 +349,7 @@ export default function DomainVoiceInterview({
             </div>)}
           </div>
         </div>
-        {presence && <PresenceBlock scores={presence.scores} overall={presence.overall} observations={presence.observations} improvements={presence.improvements} />}
+        {interviewId && (video.recording || video.presence) && <VideoReport interviewId={interviewId} mode={video.mode} presence={video.presence?.data ?? null} overall={video.presence?.overall ?? null} recording={video.recording} hasReport />}
         <div className="grid gap-4 sm:grid-cols-2">
         <div><h4 className="font-semibold text-slate-900">Strengths</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">{assessment.strengths.map((item, index) => <li key={index}>{item}</li>)}</ul></div>
           <div><h4 className="font-semibold text-slate-900">Areas to improve</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">{assessment.improvement_areas.map((item, index) => <li key={index}>{item}</li>)}</ul></div>

@@ -3,12 +3,20 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Bot, Download, LoaderCircle, MessageCircle, Send, ShieldCheck, Sparkles, X } from "lucide-react";
 
+import VideoPlayer from "./video-player";
+
 type Role = "student" | "placement_staff" | "placement_head" | "college_admin";
 type Message = { role: "user" | "assistant"; content: string };
+
+const VIDEO_MARK = /\[\[video:([0-9a-f-]{36})\|([^\]]*)\]\]/g;
+function split(content: string) {
+  return { text: content.replace(VIDEO_MARK, "").trim(), videos: [...content.matchAll(VIDEO_MARK)].map((m) => ({ id: m[1], label: m[2] })) };
+}
 
 const PROMPTS: Record<Role, string[]> = {
   student: [
     "Summarize my latest interview and tell me what to improve.",
+    "Show me the video of my last interview.",
     "What are my strongest and weakest competencies?",
     "Compare my HR and Domain interview reports.",
     "Prepare an Excel report of my interview history.",
@@ -16,12 +24,14 @@ const PROMPTS: Record<Role, string[]> = {
   placement_staff: [
     "Show the top students in my assigned batches by latest report score.",
     "Which competencies need the most improvement?",
+    "Show the latest interview videos.",
     "Find completed interviews awaiting assessment reports in my assigned batches.",
     "Compare HR and Domain assessment performance.",
     "Prepare an Excel report for my authorized student records.",
   ],
   placement_head: [
     "Summarize our college interview activity and assessment coverage.",
+    "Show the latest interview videos.",
     "Show the top 10 students by latest assessment score in the last 90 days.",
     "Which competencies have the lowest average scores?",
     "List completed interviews that are still awaiting assessment.",
@@ -29,6 +39,7 @@ const PROMPTS: Record<Role, string[]> = {
   ],
   college_admin: [
     "Summarize college interview activity and assessment coverage.",
+    "Show the latest interview videos.",
     "Compare HR and Domain assessment performance.",
     "Show students with the highest latest assessment scores.",
     "Prepare an Excel report for the college.",
@@ -226,7 +237,8 @@ export default function CopilotLauncher() {
             {messages.map((message, index) => (
               <div key={index} className={message.role === "user" ? "flex justify-end" : "flex justify-start"}>
                 <div className={message.role === "user" ? "max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-indigo-600 px-4 py-3 text-sm leading-6 text-white" : "max-w-[94%] whitespace-pre-wrap rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3 text-sm leading-6 text-slate-800"}>
-                  {message.content}
+                  {message.role === "user" ? message.content : split(message.content).text}
+                  {message.role === "assistant" && split(message.content).videos.length > 0 && <div className="mt-3 space-y-2">{split(message.content).videos.map((v) => <VideoPlayer key={v.id} recordingId={v.id} label={v.label} />)}</div>}
                 </div>
               </div>
             ))}

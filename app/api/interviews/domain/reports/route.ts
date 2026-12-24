@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { recordingsFor } from "@/lib/interviews/recordings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export async function GET() {
   const [{ data: reports, error: reportsError }, { data: sessions, error: sessionsError }] = await Promise.all([
     supabase
       .from("assessment_reports")
-      .select("id, interview_id, overall_score, rubric_scores, presence_scores, presence_overall, feedback, strengths, improvement_areas, evidence, recommendations, assessment_version, created_at, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, interview_context)")
+      .select("id, interview_id, overall_score, rubric_scores, presence_scores, presence_overall, feedback, strengths, improvement_areas, evidence, recommendations, assessment_version, created_at, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(media_mode, interview_type, interview_context)")
       .eq("college_id", collegeId)
       .eq("interview_sessions.interview_type", "DOMAIN")
       .order("created_at", { ascending: false })
@@ -76,7 +77,10 @@ export async function GET() {
       completed_at: session.completed_at,
     }));
 
-  return NextResponse.json({ reports: reports ?? [], pendingSessions }, {
+  const recordings = await recordingsFor(supabase, (reports ?? []).map((r) => r.interview_id as string));
+  const withVideo = (reports ?? []).map((r) => ({ ...r, recording: recordings.get(r.interview_id) ?? null }));
+
+  return NextResponse.json({ reports: withVideo, pendingSessions }, {
     headers: { "Cache-Control": "private, no-store, max-age=0" },
   });
 }
