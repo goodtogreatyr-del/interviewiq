@@ -24,20 +24,27 @@ function strings(value: unknown, max = 6): string[] {
 }
 
 export async function loadCollegeReports(supabase: SupabaseClient, collegeId: string) {
-  const [batchesResult, reportsResult] = await Promise.all([
-    supabase.from("college_batches").select("id, name").eq("college_id", collegeId),
-    supabase
+  const batchesResult = await supabase.from("college_batches").select("id, name").eq("college_id", collegeId);
+  const rows: Row[] = [];
+  let reportsError: unknown = null;
+  // the database returns at most 1,000 rows a time
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await supabase
       .from("assessment_reports")
       .select("created_at, overall_score, rubric_scores, presence_scores, presence_overall, improvement_areas, recommendations, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context, student_profiles!interview_sessions_student_college_fkey!inner(batch_id, section))")
       .eq("college_id", collegeId)
       .order("created_at", { ascending: false })
-      .limit(2000),
-  ]);
-  if (batchesResult.error || reportsResult.error) {
-    return { error: { batches: batchesResult.error, reports: reportsResult.error }, reports: [] as CollegeReport[] };
+      .order("id")
+      .range(from, from + 999);
+    if (error) { reportsError = error; break; }
+    rows.push(...((data ?? []) as unknown as Row[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  if (batchesResult.error || reportsError) {
+    return { error: { batches: batchesResult.error, reports: reportsError }, reports: [] as CollegeReport[] };
   }
   const batchNames = new Map((batchesResult.data ?? []).map((b) => [b.id as string, b.name as string]));
-  const reports: CollegeReport[] = ((reportsResult.data ?? []) as unknown as Row[]).flatMap((row) => {
+  const reports: CollegeReport[] = rows.flatMap((row) => {
     const session = Array.isArray(row.interview_sessions) ? row.interview_sessions[0] : row.interview_sessions;
     if (!session || (session.interview_type !== "HR" && session.interview_type !== "DOMAIN")) return [];
     const profile = Array.isArray(session.student_profiles) ? session.student_profiles[0] : session.student_profiles;
@@ -75,7 +82,7 @@ export function latestPerStudent(reports: CollegeReport[], track: Track, groupOf
 
 export function groupOfFor(by: string) {
   return (r: CollegeReport) =>
-    by === "domain" ? r.domain : by === "industry" ? r.industry : by === "batch" ? r.batch : "All students";
+    by === "domain" ? r.domain : by === "industry" ? r.industry : by === "batch" ? r.batch : by === "section" ? `Section ${r.section || "Not set"}` : "All students";
 }
 
 export function fingerprintOf(rows: CollegeReport[]): string {

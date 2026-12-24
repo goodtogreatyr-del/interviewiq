@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FileText, Camera, Activity, ArrowLeft, BarChart3, BookOpen, ClipboardList, GraduationCap, ShieldCheck, TrendingUp, Users, Video, HeartPulse } from "lucide-react";
+import { ArrowLeft, ClipboardList, TrendingUp } from "lucide-react";
+import SkillHeatmap from "@/components/skill-heatmap";
+import { WorkspaceSidebar } from "@/components/workspace-shell";
 import { createClient } from "@/lib/supabase/server";
 import {
   aggregateByGroup,
-  skillLabels,
   type GroupBy,
   type Track,
 } from "@/lib/growth";
@@ -23,17 +24,6 @@ type StoredPlan = {
   plan: { summary?: string; actions?: { key: string; diagnosis: string; session: string; practice: string; faculty_profile: string }[] };
 };
 
-const nav = [
-  ["Overview", "/workspace/overview", BarChart3],
-  ["Students", "/workspace/students", Users],
-  ["Interview activity", "/workspace/activity", Video],
-  ["Student reports", "/workspace/reports", FileText],
-  ["Video interviews", "/workspace/videos", Camera],
-  ["Analytics & reports", "/workspace/analytics", Activity],
-  ["Improvement hub", "/workspace/improvement", TrendingUp],
-  ["Interview tracks", "/workspace/tracks", BookOpen],
-  ["System health", "/workspace/health", HeartPulse],
-] as const;
 
 function AccessMessage({ title, message }: { title: string; message: string }) {
   return (
@@ -45,13 +35,6 @@ function AccessMessage({ title, message }: { title: string; message: string }) {
       </section>
     </main>
   );
-}
-
-function cellClass(weakPct: number, n: number) {
-  if (n === 0) return "bg-slate-50 text-slate-400";
-  if (weakPct >= 50) return "bg-rose-100 text-rose-800";
-  if (weakPct >= 30) return "bg-amber-100 text-amber-800";
-  return "bg-emerald-50 text-emerald-800";
 }
 
 function href(track: string, by: string) {
@@ -103,8 +86,6 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
   const groupOf = groupOfFor(by);
 
   const groups = aggregateByGroup(reports, track, by);
-  const skillKeys = Object.keys(skillLabels(track));
-  const labels = skillLabels(track);
   const totalStudents = new Set(reports.filter((r) => r.track === track).map((r) => r.studentId)).size;
   const reportCount = reports.filter((r) => r.track === track).length;
   const groupTitle = by === "domain" ? "Domain" : by === "industry" ? "Industry" : by === "batch" ? "Batch" : by === "section" ? "Section" : "Group";
@@ -141,28 +122,7 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] md:flex">
-      <aside className="w-full border-b border-slate-200 bg-white px-5 py-5 md:min-h-screen md:w-64 md:border-b-0 md:border-r md:px-4">
-        <Link href="/workspace/overview" className="mb-8 flex items-center gap-3 px-2">
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-600 text-white"><GraduationCap size={22} /></div>
-          <div><div className="text-lg font-extrabold tracking-tight text-slate-900">INTERVIEW<span className="text-indigo-600">IQ</span></div><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Placement intelligence</div></div>
-        </Link>
-        <div className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Workspace</div>
-        <nav className="space-y-1">
-          {nav.map(([label, link, Icon]) => {
-            const active = link === "/workspace/improvement";
-            return <Link key={link} href={link} aria-current={active ? "page" : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${active ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`}><Icon size={18} />{label}</Link>;
-          })}
-        </nav>
-        <div className="mt-10 rounded-2xl bg-slate-900 p-4 text-white">
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-indigo-200"><ShieldCheck size={15} /> Authorized workspace</div>
-          <p className="text-sm font-semibold">{collegeName}</p>
-          <p className="mt-2 text-xs leading-5 text-slate-300">Records follow your active college role.</p>
-        </div>
-        <div className="mt-6 border-t border-slate-100 px-2 pt-5">
-          <p className="truncate text-sm font-semibold text-slate-800">{user.email}</p>
-          <p className="mt-1 text-xs capitalize text-slate-400">{membership.role.replaceAll("_", " ")}</p>
-        </div>
-      </aside>
+      <WorkspaceSidebar active="/workspace/improvement" collegeName={collegeName} email={user.email} role={membership.role} />
 
       <section className="min-w-0 flex-1 px-5 py-7 md:px-9 md:py-9">
         <header className="mb-6">
@@ -212,30 +172,9 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
             <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="border-b border-slate-100 px-5 py-4 md:px-6">
                 <h2 className="font-bold text-slate-900">Weak-spot heatmap by {groupTitle.toLowerCase()}</h2>
-                <p className="mt-1 text-sm text-slate-500">Each cell shows the share of students scoring below 60 in that skill, with the average score under it. Red means 50% or more, amber 30 to 49%.</p>
+                <p className="mt-1 text-sm text-slate-500">Each cell shows the share of students scoring below 60 in that skill, with the average score under it. Red means 50% or more, amber 30 to 49%. Scroll left and right to see every skill.</p>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs text-slate-500">
-                    <tr>
-                      <th className="px-5 py-3 font-semibold md:px-6">{groupTitle}</th>
-                      <th className="px-3 py-3 font-semibold">Students</th>
-                      {skillKeys.map((key) => <th key={key} className="px-2 py-3 text-center font-semibold leading-4">{labels[key]}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {groups.map((group) => (
-                      <tr key={group.name}>
-                        <td className="px-5 py-3 font-semibold text-slate-800 md:px-6">{group.name}{group.smallSample && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">small sample</span>}</td>
-                        <td className="px-3 py-3 text-slate-600">{group.students}</td>
-                        {group.skills.map((skill) => (
-                          <td key={skill.key} className="px-1.5 py-2 text-center"><div className={`rounded-lg px-1 py-1.5 ${cellClass(skill.weakPct, skill.n)}`}><div className="text-sm font-bold">{skill.n ? `${skill.weakPct}%` : "—"}</div><div className="text-[10px] opacity-80">{skill.n ? `avg ${skill.avg}` : ""}</div></div></td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <SkillHeatmap groups={groups} title={groupTitle} />
             </section>
 
             <section className="mt-6">

@@ -2,27 +2,26 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import VideoReport from "@/components/video-report";
 import FullReport from "./full-report";
 import KpiCompare from "./kpi-compare";
 import MindMap from "./mind-map";
-import { MIN_ANSWERS } from "@/lib/interviews/last-answer";
-import { dayText, durationText, entriesFor, typeText, type ReportEntry, type ReportTab } from "@/lib/reports";
+import VideoList from "./video-list";
+import { entriesFor, typeText, type ReportEntry, type ReportTab } from "@/lib/reports";
 
 const TABS: Array<{ id: ReportTab; label: string; empty: string }> = [
   { id: "HR", label: "HR interviews", empty: "No HR reports yet. They appear here after an HR interview is assessed." },
   { id: "DOMAIN", label: "Domain interviews", empty: "No Domain reports yet. They appear here after a Domain interview is assessed." },
-  { id: "VIDEO", label: "Video interviews", empty: "No on-camera reports yet. They appear here after a video interview is assessed." },
+  { id: "VIDEO", label: "Video interviews", empty: "No video interviews yet. They appear here with the video and its analysis." },
 ];
 
 // The one report view of INTERVIEWIQ. A student sees their own; the placement team passes a student id.
-export default function ReportExplorer({ studentId, heading, note }: { studentId?: string; heading: string; note: string }) {
+export default function ReportExplorer({ studentId, openInterview, heading, note }: { studentId?: string; openInterview?: string; heading: string; note: string }) {
   const [entries, setEntries] = useState<ReportEntry[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<ReportTab | null>(null);
   const [domain, setDomain] = useState("all");
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(openInterview ?? null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -47,7 +46,7 @@ export default function ReportExplorer({ studentId, heading, note }: { studentId
     return () => events.forEach((e) => window.removeEventListener(e, refresh));
   }, [load]);
 
-  const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, entriesFor(t.id, entries ?? []).length])) as Record<ReportTab, number>, [entries]);
+  const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, t.id === "VIDEO" ? (entries ?? []).filter((e) => e.mode !== "audio").length : entriesFor(t.id, entries ?? []).length])) as Record<ReportTab, number>, [entries]);
   // open on the kind that was practised last
   const latest = useMemo(() => [...(entries ?? [])].filter((e) => e.hasReport).sort((a, b) => b.date.localeCompare(a.date))[0], [entries]);
   const active: ReportTab = tab ?? latest?.type ?? "HR";
@@ -55,8 +54,7 @@ export default function ReportExplorer({ studentId, heading, note }: { studentId
   const domains = useMemo(() => [...new Set(full.map(typeText))], [full]);
   const list = useMemo(() => (domain === "all" ? full : full.filter((e) => typeText(e) === domain)), [full, domain]);
   const opened = entries?.find((e) => e.id === open) ?? null;
-  const unscored = active === "VIDEO" ? (entries ?? []).filter((e) => e.mode !== "audio" && e.presenceOverall === null) : [];
-  const reviewing = active === "VIDEO" ? (entries ?? []).filter((e) => e.mode === "deep" && e.hasReport && e.presenceOverall !== null && (e.recording?.deep_status === "running" || e.recording?.deep_status === "none")) : [];
+  const videos = active === "VIDEO" ? (entries ?? []).filter((e) => e.mode !== "audio") : [];
 
   return (
     <section id="my-reports" className="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -74,7 +72,15 @@ export default function ReportExplorer({ studentId, heading, note }: { studentId
 
       {error && <p role="alert" className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
       {!entries && !error && <p className="mt-5 text-sm text-slate-500">Loading reports…</p>}
-      {entries && !full.length && <p className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-600">{TABS.find((t) => t.id === active)?.empty}</p>}
+      {entries && !full.length && !videos.length && <p className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-600">{TABS.find((t) => t.id === active)?.empty}</p>}
+
+      {videos.length > 0 && (
+        <div className="mt-6">
+          <h3 className="text-base font-bold text-slate-900">Videos</h3>
+          <p className="mb-3 mt-1 text-xs leading-5 text-slate-500">Open one to watch it and read what the camera showed. Videos are deleted after 15 days; the analysis stays.</p>
+          <VideoList list={videos} onChanged={() => void load()} onOpenReport={(e) => setOpen(e.id)} />
+        </div>
+      )}
 
       {full.length > 0 && (
         <>
@@ -94,19 +100,6 @@ export default function ReportExplorer({ studentId, heading, note }: { studentId
             <KpiCompare key={`${active}-${domain}`} tab={active} list={list} onOpenReport={(e) => setOpen(e.id)} />
           </div>
         </>
-      )}
-
-      {reviewing.map((e) => <div key={e.id} className="mt-6"><p className="mb-2 text-sm font-semibold text-slate-800">{typeText(e)} · {dayText(e.date)}: full video review</p><VideoReport interviewId={e.id} mode={e.mode} presence={null} overall={null} recording={e.recording} hasReport onDone={() => void load()} /></div>)}
-      {unscored.length > 0 && (
-        <details className="mt-6 rounded-xl border border-slate-200 p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-800">Videos without an on-camera report ({unscored.length})</summary>
-          <div className="mt-3 space-y-4">{unscored.map((e) => (
-            <div key={e.id} className="border-t border-slate-100 pt-3">
-              <p className="mb-2 text-sm text-slate-700"><b>{typeText(e)} · {dayText(e.date)}</b> · {durationText(e.seconds)}. {e.hasReport ? "The camera review was not saved for this interview." : e.answers < MIN_ANSWERS ? `Only ${e.answers} ${e.answers === 1 ? "answer was" : "answers were"} recorded; a report needs ${MIN_ANSWERS}.` : "The assessment has not been generated yet."}</p>
-              <VideoReport interviewId={e.id} mode={e.mode} presence={null} overall={null} recording={e.recording} hasReport={e.hasReport} onDone={() => void load()} />
-            </div>
-          ))}</div>
-        </details>
       )}
 
       {opened && <FullReport key={opened.id} entry={opened} onClose={() => setOpen(null)} onChanged={() => void load()} />}

@@ -24,7 +24,7 @@ function studentSheets(snapshot: Awaited<ReturnType<typeof getMyInterviewSnapsho
     ["Important", "Practice/readiness indicators only; not a hiring decision."],
   ];
   const history = [[
-    "Interview type", "Status", "Completed at", "Specialization", "Industry", "Target role", "Target company", "Overall score / 100", "Feedback",
+    "Interview type", "Status", "Completed at", "Domain", "Industry", "Target role", "Target company", "Overall score / 100", "Feedback",
   ], ...interviews.map((item) => [
     item.interview_type,
     item.status,

@@ -593,7 +593,7 @@ export type GroupSummaryRow = {
 
 // Aggregated (no student names) view of one track, grouped by batch, domain, industry or whole college.
 export function buildGroupSummary(reports: CollegeReport[], track: Track, by: GroupBy): GroupSummaryRow[] {
-  const keyOf = (r: CollegeReport) => (by === "domain" ? r.domain : by === "industry" ? r.industry : by === "batch" ? r.batch : "All students");
+  const keyOf = (r: CollegeReport) => (by === "domain" ? r.domain : by === "industry" ? r.industry : by === "batch" ? r.batch : by === "section" ? `Section ${r.section || "Not set"}` : "All students");
   const latest = new Map<string, CollegeReport>();
   for (const r of reports) {
     if (r.track !== track) continue;

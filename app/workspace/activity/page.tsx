@@ -1,17 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FileText, Camera, Activity,
-  ArrowLeft,
-  BarChart3,
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  Clock3,
-  GraduationCap,
-  ShieldCheck,
-  Users,
-  Video,
-  TrendingUp, HeartPulse } from "lucide-react";
+import { Activity, ArrowLeft, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
+import { WorkspaceSidebar } from "@/components/workspace-shell";
+import { contextLabel } from "@/lib/growth";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -50,17 +41,6 @@ type ReportRow = {
   created_at: string;
 };
 
-const nav = [
-  ["Overview", "/workspace/overview", BarChart3],
-  ["Students", "/workspace/students", Users],
-  ["Interview activity", "/workspace/activity", Video],
-  ["Student reports", "/workspace/reports", FileText],
-  ["Video interviews", "/workspace/videos", Camera],
-  ["Analytics & reports", "/workspace/analytics", Activity],
-  ["Improvement hub", "/workspace/improvement", TrendingUp],
-  ["Interview tracks", "/workspace/tracks", BookOpen],
-  ["System health", "/workspace/health", HeartPulse],
-] as const;
 
 function formatDate(value: string | null) {
   if (!value) return "—";
@@ -219,28 +199,7 @@ export default async function InterviewActivityPage({
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] md:flex">
-      <aside className="w-full border-b border-slate-200 bg-white px-5 py-5 md:min-h-screen md:w-64 md:border-b-0 md:border-r md:px-4">
-        <Link href="/workspace/overview" className="mb-8 flex items-center gap-3 px-2">
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-600 text-white"><GraduationCap size={22} /></div>
-          <div><div className="text-lg font-extrabold tracking-tight text-slate-900">INTERVIEW<span className="text-indigo-600">IQ</span></div><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Placement intelligence</div></div>
-        </Link>
-        <div className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Workspace</div>
-        <nav className="space-y-1">
-          {nav.map(([label, href, Icon]) => {
-            const active = href === "/workspace/activity";
-            return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${active ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`}><Icon size={18} />{label}</Link>;
-          })}
-        </nav>
-        <div className="mt-10 rounded-2xl bg-slate-900 p-4 text-white">
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-indigo-200"><ShieldCheck size={15} /> Authorized workspace</div>
-          <p className="text-sm font-semibold">{collegeName}</p>
-          <p className="mt-2 text-xs leading-5 text-slate-300">Records follow your active college role and batch assignments.</p>
-        </div>
-        <div className="mt-6 border-t border-slate-100 px-2 pt-5">
-          <p className="truncate text-sm font-semibold text-slate-800">{user.email}</p>
-          <p className="mt-1 text-xs capitalize text-slate-400">{membership.role.replaceAll("_", " ")}</p>
-        </div>
-      </aside>
+      <WorkspaceSidebar active="/workspace/activity" collegeName={collegeName} email={user.email} role={membership.role} />
 
       <section className="min-w-0 flex-1 px-5 py-7 md:px-9 md:py-9">
         <header className="mb-7">
@@ -297,7 +256,7 @@ export default async function InterviewActivityPage({
                     <tr key={session.id} className="hover:bg-slate-50/70">
                       <td className="px-5 py-4 md:px-6">
                         <Link href={`/workspace/reports?student=${session.student_id}`} title="Open this student's reports" className="font-semibold text-slate-800 hover:text-indigo-700 hover:underline">{related?.full_name ?? "Student record unavailable"}</Link>
-                        <p className="mt-1 text-xs text-slate-400">{related?.specialization || "Specialization not specified"}</p>
+                        <p className="mt-1 text-xs text-slate-400">{session.interview_type === "DOMAIN" ? `Domain: ${contextLabel(session.interview_context, "specialization")}` : "HR interview"}</p>
                       </td>
                       <td className="px-4 py-4 text-slate-600">{session.interview_type === "HR" ? "HR interview" : "Domain interview"}<p className="mt-1 text-[11px] text-slate-400">ID {session.id.slice(0, 8)}</p></td>
                       <td className="px-4 py-4 text-slate-600">{targetLabel(session.interview_context) ?? <span className="text-slate-400">{session.interview_type === "DOMAIN" ? "General practice" : "—"}</span>}</td>
