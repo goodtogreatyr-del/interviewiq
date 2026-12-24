@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import VideoSetup, { UploadStatus } from "./video-setup";
 import { useVideoInterview } from "./use-video-interview";
 import VideoReport from "@/components/video-report";
+import EndControls, { TooShort } from "./end-controls";
+import { createAnswerTracker, MIN_ANSWERS } from "@/lib/interviews/last-answer";
 import { mediaErrorMessage } from "@/lib/interviews/camera";
 import { CONNECTION_HELP, createInterviewPeer, waitForIceGathering } from "@/lib/interviews/webrtc";
-import { Mic, MicOff, PhoneOff, Volume2, Sparkles } from "lucide-react";
+import { Mic, MicOff, Volume2, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 type TranscriptLine = { speaker: "Interviewer" | "You"; text: string };
@@ -40,6 +42,9 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
   const [assessing, setAssessing] = useState(false);
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const video = useVideoInterview();
+  const trackerRef = useRef(createAnswerTracker());
+  const endingRef = useRef(false);
+  const answers = transcript.filter((line) => line.speaker === "You" && line.text.trim()).length;
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const channelRef = useRef<RTCDataChannel | null>(null);
@@ -76,6 +81,8 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
     setAssessment(null);
     setTranscript([]);
     setStatus("connecting");
+    endingRef.current = false;
+    trackerRef.current.reset();
     try {
       const [tokenResponse, stream] = await Promise.all([
         fetch("/api/interviews/hr/token", {
@@ -112,13 +119,14 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
       channel.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data);
+          trackerRef.current.onEvent(payload);
           if (payload.type === "response.output_audio_transcript.done" && payload.transcript) {
             saveTranscriptLine("Interviewer", payload.transcript);
           }
           if (payload.type === "conversation.item.input_audio_transcription.completed" && payload.transcript) {
             saveTranscriptLine("You", payload.transcript);
           }
-          if (payload.type === "error") setError(payload.error?.message ?? "A voice session error occurred.");
+          if (payload.type === "error" && !endingRef.current) setError(payload.error?.message ?? "A voice session error occurred.");
         } catch {
           // Ignore non-JSON data-channel messages.
         }
@@ -152,9 +160,13 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
   }
 
   async function endInterview() {
-    if (!interviewIdRef.current) return;
+    if (!interviewIdRef.current || endingRef.current) return;
+    endingRef.current = true;
     setStatus("ending");
-    await video.finish();
+    // silence both sides, then keep the line open just long enough for the last answer to arrive
+    peerRef.current?.getSenders().forEach((sender) => { if (sender.track) sender.track.enabled = false; });
+    peerRef.current?.getReceivers().forEach((receiver) => { receiver.track.enabled = false; });
+    await Promise.all([trackerRef.current.settle(channelRef.current), video.finish()]);
     channelRef.current?.close();
     peerRef.current?.close();
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -226,10 +238,10 @@ export default function HrVoiceInterview({ consentAccepted, onBlockedStart }: { 
       {status === "idle" && <VideoSetup video={video} />}
       {status === "idle" && <button onClick={() => { if (!consentAccepted) { onBlockedStart?.(); return; } void startInterview(); }} disabled={!video.ready} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Mic size={17}/> Start HR interview</button>}
       {status === "connecting" && <div role="status" aria-live="polite" className="mt-5 flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4"><span className="mt-1.5 h-3 w-3 shrink-0 animate-pulse rounded-full bg-indigo-500" /><div><p className="text-sm font-semibold text-indigo-900">Hang on, your interview is starting in a few seconds…</p><p className="mt-1 text-sm leading-5 text-indigo-800">Allow microphone access if your browser asks. When the interviewer greets you, answer naturally.</p></div></div>}
-      {status === "live" && <div className="mt-5 flex flex-wrap gap-3"><button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17}/> : <Mic size={17}/>} {muted ? "Unmute microphone" : "Mute microphone"}</button><button onClick={endInterview} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white"><PhoneOff size={17}/> End interview</button><span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17}/> Speak naturally; you can interrupt the interviewer.</span></div>}
+      {status === "live" && <div className="mt-5 flex flex-wrap gap-3"><button onClick={toggleMute} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">{muted ? <MicOff size={17}/> : <Mic size={17}/>} {muted ? "Unmute microphone" : "Mute microphone"}</button><EndControls answers={answers} onEnd={() => void endInterview()} /><span className="inline-flex items-center gap-2 text-sm text-slate-500"><Volume2 size={17}/> Speak naturally; you can interrupt the interviewer.</span></div>}
       <video ref={video.videoRef} playsInline muted className={`mt-5 w-56 rounded-xl border border-slate-200 bg-slate-900 ${video.mode !== "audio" && (status === "live" || status === "connecting") ? "" : "hidden"}`} />
       {status === "ending" && <p className="mt-5 text-sm text-slate-600">Saving the final transcript entries and completing your interview…</p>}
-      {status === "ended" && <div className="mt-5"><p className="text-sm text-slate-600">Your interview has ended. The transcript save has been processed. Generate your practice assessment when ready.</p><div className="mt-4 flex flex-wrap gap-3"><button onClick={generateAssessment} disabled={assessing || !!assessment} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Sparkles size={17}/>{assessing ? "Generating assessment…" : assessment ? "Assessment generated" : "Generate my HR assessment"}</button><button onClick={startAnotherInterview} disabled={assessing || video.upload === "uploading"} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Start another interview</button></div></div>}
+      {status === "ended" && <div className="mt-5">{answers < MIN_ANSWERS ? <TooShort answers={answers} /> : <p className="text-sm text-slate-600">Your interview has ended. The transcript save has been processed. Generate your practice assessment when ready.</p>}<div className="mt-4 flex flex-wrap gap-3">{answers >= MIN_ANSWERS && <button onClick={generateAssessment} disabled={assessing || !!assessment} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Sparkles size={17}/>{assessing ? "Generating assessment…" : assessment ? "Assessment generated" : "Generate my HR assessment"}</button>}<button onClick={startAnotherInterview} disabled={assessing || video.upload === "uploading"} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Start another interview</button></div></div>}
       {status === "ended" && <UploadStatus video={video} />}
       {status === "live" && video.notice && <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{video.notice}</p>}
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}

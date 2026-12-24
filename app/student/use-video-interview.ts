@@ -100,6 +100,7 @@ export function useVideoInterview() {
         const { data: saved } = await supabase.from("interview_recordings").select(RECORDING_FIELDS).eq("interview_id", interview.current).maybeSingle();
         setRecording(saved as RecordingInfo | null);
         setUpload("saved");
+        window.dispatchEvent(new Event("interviewiq:video-saved"));
         if (clip.cutShort) setNotice("The interview was very long, so the video keeps only the first part.");
       } catch (caught) {
         setUpload("failed");

@@ -8,6 +8,7 @@ import HrVoiceInterview from "./hr-voice-interview";
 import HrReportHistory from "./hr-report-history";
 import DomainVoiceInterview from "./domain-voice-interview";
 import DomainReportHistory from "./domain-report-history";
+import MyVideos from "./my-videos";
 import GrowthDashboard from "./growth-dashboard";
 
 export default function StudentPortal() {
@@ -76,6 +77,7 @@ export default function StudentPortal() {
         </section>
 
         <GrowthDashboard />
+        <MyVideos />
 
         <section className="mt-8">
           <div className="mb-4"><h2 className="text-xl font-bold text-slate-900">Choose your interview</h2><p className="mt-1 text-sm text-slate-500">Choose a practice track to begin your interview.</p></div>

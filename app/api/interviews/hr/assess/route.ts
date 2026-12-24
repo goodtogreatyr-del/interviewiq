@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { logAppError } from "@/lib/errors";
+import { MIN_ANSWERS } from "@/lib/interviews/last-answer";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -102,8 +103,8 @@ export async function POST(request: Request) {
     entry.speaker === "You" && typeof entry.text === "string" && entry.text.trim().length > 0
   );
 
-  if (candidateAnswers.length < 3) {
-    return NextResponse.json({ error: "There is not enough candidate response content for a reliable assessment. Please complete a fuller practice interview." }, { status: 422 });
+  if (candidateAnswers.length < MIN_ANSWERS) {
+    return NextResponse.json({ error: "A report needs at least 3 recorded answers. Start another interview and answer at least 3 questions." }, { status: 422 });
   }
 
   const apiKey = process.env.OPENAI_API_KEY;

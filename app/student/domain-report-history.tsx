@@ -1,6 +1,5 @@
 "use client";
 
-import VideoReport from "@/components/video-report";
 import type { RecordingInfo } from "@/lib/interviews/modes";
 import type { PresenceData } from "@/lib/interviews/presence";
 import { useEffect, useState } from "react";
@@ -224,7 +223,7 @@ export default function DomainReportHistory() {
                 </div>
               </div>
               {report.evidence?.length > 0 && <div className="mt-4"><h3 className="text-sm font-semibold text-slate-800">Transcript evidence</h3><div className="mt-2 space-y-2">{report.evidence.slice(0, 4).map((item, index) => <blockquote key={index} className="rounded-lg bg-slate-50 p-3 text-sm"><p className="font-semibold text-slate-700">{labels[item.competency] ?? item.competency}</p><p className="mt-1 italic text-slate-600">“{item.quote}”</p><p className="mt-1 text-slate-500">{item.interpretation}</p></blockquote>)}</div></div>}
-              {(report.recording || report.presence_scores) && <details className="mt-4 rounded-xl border border-violet-200 p-3"><summary className="cursor-pointer text-sm font-semibold text-violet-800">Video and on-camera analysis</summary><div className="mt-3"><VideoReport interviewId={report.interview_id} mode={((Array.isArray(report.interview_sessions) ? report.interview_sessions[0] : report.interview_sessions) as { media_mode?: string } | null)?.media_mode ?? "audio"} presence={report.presence_scores} overall={report.presence_overall} recording={report.recording} hasReport /></div></details>}
+              {(report.recording || report.presence_scores) && <a href="#my-videos" className="mt-4 inline-block text-sm font-semibold text-violet-700 hover:underline">See the video and on-camera analysis</a>}
               <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-400">Practice feedback only · Not a hiring decision · Report version {report.assessment_version}</p>
             </article>
           );
