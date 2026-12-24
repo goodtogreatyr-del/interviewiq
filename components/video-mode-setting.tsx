@@ -26,7 +26,7 @@ export default function VideoModeSetting({ current, canEdit }: { current: string
       setNote("Could not save. Only a college admin or placement head can change this.");
     } else {
       setMode(value);
-      setNote("Saved. New interviews use this from now on.");
+      setNote(`Saved. Every new interview now uses: ${OPTIONS.find((o) => o.value === value)?.title ?? value}. Students already on a page should refresh.`);
     }
     setSaving("");
   }
@@ -54,7 +54,8 @@ export default function VideoModeSetting({ current, canEdit }: { current: string
       <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">
         No video is ever recorded, uploaded or stored. The browser takes still pictures during the interview, they are reviewed once, and they are discarded in the same request. Only the five presence scores are saved, and they appear in the student&apos;s growth view, the analytics page and the Excel report.
       </p>
-      {note && <p className="mt-2 text-xs font-medium text-slate-700">{note}</p>}
+      <p className="mt-3 text-sm text-slate-700">Current policy: <b>{OPTIONS.find((o) => o.value === mode)?.title ?? mode}</b></p>
+      {note && <p className={`mt-2 rounded-lg px-3 py-2 text-xs font-semibold ${note.startsWith("Saved") ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{note}</p>}
       {!canEdit && <p className="mt-2 text-xs text-slate-400">You have view-only access to this setting.</p>}
     </section>
   );
