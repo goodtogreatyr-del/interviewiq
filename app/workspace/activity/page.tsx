@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Camera, Activity,
+import { FileText, Camera, Activity,
   ArrowLeft,
   BarChart3,
   BookOpen,
@@ -54,6 +54,7 @@ const nav = [
   ["Overview", "/workspace/overview", BarChart3],
   ["Students", "/workspace/students", Users],
   ["Interview activity", "/workspace/activity", Video],
+  ["Student reports", "/workspace/reports", FileText],
   ["Video interviews", "/workspace/videos", Camera],
   ["Analytics & reports", "/workspace/analytics", Activity],
   ["Improvement hub", "/workspace/improvement", TrendingUp],
@@ -295,7 +296,7 @@ export default async function InterviewActivityPage({
                   return (
                     <tr key={session.id} className="hover:bg-slate-50/70">
                       <td className="px-5 py-4 md:px-6">
-                        <p className="font-semibold text-slate-800">{related?.full_name ?? "Student record unavailable"}</p>
+                        <Link href={`/workspace/reports?student=${session.student_id}`} title="Open this student's reports" className="font-semibold text-slate-800 hover:text-indigo-700 hover:underline">{related?.full_name ?? "Student record unavailable"}</Link>
                         <p className="mt-1 text-xs text-slate-400">{related?.specialization || "Specialization not specified"}</p>
                       </td>
                       <td className="px-4 py-4 text-slate-600">{session.interview_type === "HR" ? "HR interview" : "Domain interview"}<p className="mt-1 text-[11px] text-slate-400">ID {session.id.slice(0, 8)}</p></td>

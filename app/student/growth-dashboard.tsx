@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Sparkles, TrendingUp } from "lucide-react";
+import { RefreshCw, TrendingUp } from "lucide-react";
 import type { Growth, SkillGrowth, SkillStatus } from "@/lib/growth";
 
 const STATUS: Record<SkillStatus, { label: (s: SkillGrowth) => string; chip: string; bar: string; order: number }> = {
@@ -176,11 +176,11 @@ export default function GrowthDashboard() {
   };
 
   return (
-    <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="growth-heading">
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="growth-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="growth-heading" className="flex items-center gap-2 text-xl font-bold text-slate-900"><TrendingUp size={20} className="text-indigo-600" /> My growth</h2>
-          <p className="mt-1 text-sm text-slate-500">See which skills you have fixed, which are improving, and which keep repeating across your HR and Domain interviews.</p>
+          <p className="mt-1 text-sm text-slate-500">Your scores over time, and which weak skills you have fixed.</p>
         </div>
         <button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh</button>
       </div>
@@ -205,8 +205,8 @@ export default function GrowthDashboard() {
 
           <Trend points={growth.interviews} />
 
-          <div className="mt-6">
-            <h3 className="text-sm font-bold text-slate-900">Your skills, interview by interview</h3>
+          <details className="mt-6 rounded-xl border border-slate-200 p-4">
+            <summary className="cursor-pointer text-sm font-bold text-slate-900">Which skills are fixed, improving or still weak</summary>
             <p className="mt-1 text-xs text-slate-500">Bar = your latest score out of 100. The dark notch is your first score, so a notch behind the bar means you improved. The pink part of the track is below 60, which needs work.</p>
             <SkillGroup title="Both interviews" note="scored in HR and Domain" skills={groups.both} />
             <SkillGroup title="HR interview" note="how you come across" skills={groups.hr} />
@@ -216,14 +216,7 @@ export default function GrowthDashboard() {
               <li><span className="font-semibold text-rose-700">Still weak</span> = below 60 in that many interviews. <span className="font-semibold text-amber-700">Weak</span> = below 60 so far.</li>
               <li><span className="font-semibold text-sky-700">Improving</span> = going up. <span className="font-semibold text-emerald-700">Fixed</span> = was weak, now 70 or more. <span className="font-semibold text-emerald-700">Strong</span> = 70 or more.</li>
             </ul>
-          </div>
-
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4"><h3 className="text-sm font-bold text-emerald-800">Your top strengths</h3>{growth.strengths.length ? <ul className="mt-2 space-y-1.5 text-sm text-slate-700">{growth.strengths.map((s) => <li key={s.id}>{s.label} <span className="text-xs text-slate-400">({s.latest})</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">No skill is at 70 or above yet. Keep practising; strengths will show up here.</p>}</div>
-            <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-4"><h3 className="text-sm font-bold text-rose-800">Work on next</h3>{growth.workOn.length ? <ul className="mt-2 space-y-1.5 text-sm text-slate-700">{growth.workOn.map((s) => <li key={s.id}>{s.label} <span className="text-xs text-slate-400">({s.latest})</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">Nothing urgent. Every skill is at 70 or above.</p>}</div>
-          </div>
-
-          {growth.recommendations.length > 0 && <div className="mt-4 rounded-xl bg-indigo-50/60 p-4"><h3 className="flex items-center gap-2 text-sm font-bold text-indigo-800"><Sparkles size={15} /> From your latest assessment</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">{growth.recommendations.map((r, i) => <li key={i}>{r}</li>)}</ul></div>}
+          </details>
         </>
       )}
     </section>

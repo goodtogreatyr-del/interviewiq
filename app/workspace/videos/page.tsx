@@ -14,7 +14,7 @@ const MODES = ["frames", "full", "deep"];
 
 type Student = { full_name: string; section: string | null; specialization: string | null };
 type Report = { interview_id: string; overall_score: number | null; presence_overall: number | null; presence_scores: PresenceData | null };
-type Row = { id: string; interview_type: string; media_mode: string; status: string; started_at: string | null; transcript: unknown; student_profiles: Student | Student[] | null };
+type Row = { id: string; student_id: string; interview_type: string; media_mode: string; status: string; started_at: string | null; transcript: unknown; student_profiles: Student | Student[] | null };
 
 export default async function VideoInterviewsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const params = await searchParams;
@@ -33,7 +33,7 @@ export default async function VideoInterviewsPage({ searchParams }: { searchPara
   const page = Math.max(1, Math.min(10000, Math.trunc(Number(params.page ?? 1)) || 1));
 
   let query = supabase.from("interview_sessions")
-    .select("id, interview_type, media_mode, status, started_at, transcript, student_profiles!interview_sessions_student_college_fkey!inner(full_name, section, specialization)", { count: "exact" })
+    .select("id, student_id, interview_type, media_mode, status, started_at, transcript, student_profiles!interview_sessions_student_college_fkey!inner(full_name, section, specialization)", { count: "exact" })
     .eq("college_id", collegeId).eq("status", "completed").in("media_mode", mode ? [mode] : MODES)
     .order("started_at", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1);
   if (type) query = query.eq("interview_type", type);
@@ -86,6 +86,7 @@ export default async function VideoInterviewsPage({ searchParams }: { searchPara
                 </summary>
                 <div className="border-t border-slate-100 p-4">
                   <VideoReport interviewId={row.id} mode={row.media_mode} presence={report?.presence_scores ?? null} overall={report?.presence_overall ?? null} recording={recording} hasReport={!!report} />
+                  <Link href={`/workspace/reports?student=${row.student_id}`} className="mt-4 inline-block text-sm font-semibold text-indigo-700 hover:underline">Compare all reports of this student</Link>
                   {!report && <p className="mt-3 text-sm text-slate-500">{answers < MIN_ANSWERS ? `No analysis: the student ended after ${answers} ${answers === 1 ? "answer" : "answers"}, and a report needs ${MIN_ANSWERS}.` : "The student has not generated the assessment for this interview yet."}</p>}
                   {report && !report.presence_scores && row.media_mode !== "deep" && <p className="mt-3 text-sm text-slate-500">No on-camera analysis was saved for this interview.</p>}
                 </div>

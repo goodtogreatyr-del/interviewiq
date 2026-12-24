@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Camera, Activity, BarChart3, BookOpen, GraduationCap, HeartPulse, RefreshCw, ShieldCheck, Users, Video, TrendingUp } from "lucide-react";
+import { FileText, Camera, Activity, BarChart3, BookOpen, GraduationCap, HeartPulse, RefreshCw, ShieldCheck, Users, Video, TrendingUp } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getHealthSnapshot } from "@/lib/health/server";
 import HealthPanel from "@/components/health-panel";
@@ -12,6 +12,7 @@ const nav = [
   ["Overview", "/workspace/overview", BarChart3],
   ["Students", "/workspace/students", Users],
   ["Interview activity", "/workspace/activity", Video],
+  ["Student reports", "/workspace/reports", FileText],
   ["Video interviews", "/workspace/videos", Camera],
   ["Analytics & reports", "/workspace/analytics", Activity],
   ["Improvement hub", "/workspace/improvement", TrendingUp],

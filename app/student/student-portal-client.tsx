@@ -2,17 +2,35 @@
 
 import Link from "next/link";
 import QuotaBanner from "./quota-banner";
-import { useState } from "react";
-import { ArrowLeft, BookOpen, BriefcaseBusiness, CheckCircle2, Clock3, GraduationCap, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BarChart3, Mic, ArrowLeft, BookOpen, BriefcaseBusiness, CheckCircle2, Clock3, GraduationCap, Sparkles } from "lucide-react";
 import HrVoiceInterview from "./hr-voice-interview";
-import HrReportHistory from "./hr-report-history";
 import DomainVoiceInterview from "./domain-voice-interview";
 import DomainReportHistory from "./domain-report-history";
 import HowItWorks from "./how-it-works";
-import MyVideos from "./my-videos";
+import ReportExplorer from "@/components/reports/report-explorer";
 import GrowthDashboard from "./growth-dashboard";
 
 export default function StudentPortal() {
+  const [view, setView] = useState<"practise" | "reports">("practise");
+  const [newReport, setNewReport] = useState(false);
+
+  useEffect(() => {
+    const saved = () => setNewReport(true);
+    window.addEventListener("interviewiq:hr-report-saved", saved);
+    window.addEventListener("interviewiq:domain-report-saved", saved);
+    return () => {
+      window.removeEventListener("interviewiq:hr-report-saved", saved);
+      window.removeEventListener("interviewiq:domain-report-saved", saved);
+    };
+  }, []);
+
+  function show(next: "practise" | "reports") {
+    setView(next);
+    if (next === "reports") setNewReport(false);
+    window.setTimeout(() => document.getElementById("student-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+  }
+
   const [track, setTrack] = useState<"hr" | "domain">("hr");
   const [specialization, setSpecialization] = useState("");
   const [industry, setIndustry] = useState("");
@@ -77,8 +95,18 @@ export default function StudentPortal() {
           <div className="max-w-2xl"><div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-indigo-200"><Sparkles size={14} /> Your placement preparation space</div><h1 className="mt-5 text-3xl font-bold tracking-tight md:text-4xl">Build confidence. Practice with purpose.</h1><p className="mt-4 text-sm leading-6 text-slate-300">Practice professional interviews in English, receive structured feedback, and identify the skills you can strengthen before placement season.</p></div>
         </section>
 
-        <GrowthDashboard />
-        <MyVideos />
+        <div id="student-tabs" role="tablist" aria-label="Student workspace" className="mt-8 grid scroll-mt-4 grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+          {([["practise", "Practise", Mic], ["reports", "My reports", BarChart3]] as const).map(([id, label, Icon]) => (
+            <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => show(id)} className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold ${view === id ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}><Icon size={17} /> {label}{id === "reports" && newReport && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] text-white">New</span>}</button>
+          ))}
+        </div>
+
+        <div className={view === "reports" ? "mt-6 space-y-6" : "hidden"}>
+          <ReportExplorer heading="My reports" note="See the overall picture first, then open any interview. Everything reads from oldest to latest." />
+          <GrowthDashboard />
+        </div>
+
+        <div className={view === "practise" ? "" : "hidden"}>
 
         <section className="mt-8">
           <div className="mb-4"><h2 className="text-xl font-bold text-slate-900">Choose your interview</h2><p className="mt-1 text-sm text-slate-500">Choose a practice track to begin your interview.</p></div>
@@ -141,7 +169,10 @@ export default function StudentPortal() {
         <HowItWorks />
         <QuotaBanner track={track} />
 
-        {track === "hr" ? <><HrVoiceInterview consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /><HrReportHistory /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} specializationOther={specializationOther.trim()} industryOther={industryOther.trim()} practiceMode={practiceMode} targetRole={trimmedRole} targetCompany={trimmedCompany} jobDescription={trimmedJd} targetedReady={!targetedProblem} consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /><DomainReportHistory /></>}
+        {track === "hr" ? <><HrVoiceInterview consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /></> : <><DomainVoiceInterview specialization={specialization} industry={industry} specializationOther={specializationOther.trim()} industryOther={industryOther.trim()} practiceMode={practiceMode} targetRole={trimmedRole} targetCompany={trimmedCompany} jobDescription={trimmedJd} targetedReady={!targetedProblem} consentAccepted={consentAccepted} onBlockedStart={handleBlockedStart} /><DomainReportHistory /></>}
+
+        {newReport && <p role="status" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-900">Your report is saved. <button type="button" onClick={() => show("reports")} className="rounded-xl bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700">Compare it in My reports</button></p>}
+        </div>
 
         <footer className="mt-8 text-center text-xs text-slate-400">INTERVIEWIQ · Student practice workspace</footer>
       </div>

@@ -9,8 +9,8 @@ import type { PresenceData } from "@/lib/interviews/presence";
 
 // The video half of an interview report: the player, the analysis and, for Deep & Intense, the full-video review.
 // The same component is used on the student's side and on the placement team's side.
-export default function VideoReport({ interviewId, mode, presence, overall, recording, hasReport }: {
-  interviewId: string; mode: string; presence: PresenceData | null; overall: number | null; recording: RecordingInfo | null; hasReport: boolean;
+export default function VideoReport({ interviewId, mode, presence, overall, recording, hasReport, onDone }: {
+  interviewId: string; mode: string; presence: PresenceData | null; overall: number | null; recording: RecordingInfo | null; hasReport: boolean; onDone?: () => void;
 }) {
   const [data, setData] = useState(presence);
   const [total, setTotal] = useState(overall);
@@ -19,6 +19,8 @@ export default function VideoReport({ interviewId, mode, presence, overall, reco
   const [jump, setJump] = useState<{ at: number; n: number }>();
   const alive = useRef(true);
   const asked = useRef(false);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
   useEffect(() => { setData(presence); setTotal(overall); }, [presence, overall]);
   useEffect(() => { setDeep(recording?.deep_status ?? "none"); setProblem(recording?.deep_error ?? ""); }, [recording?.id, recording?.deep_status, recording?.deep_error]);
@@ -29,7 +31,7 @@ export default function VideoReport({ interviewId, mode, presence, overall, reco
       const response = await fetch("/api/interviews/deep", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ interviewId, action }) });
       const result = await response.json();
       if (!alive.current) return;
-      if (result.status === "done" && result.presence) { setData(result.presence); setTotal(result.overall); setProblem(""); setDeep("done"); }
+      if (result.status === "done" && result.presence) { setData(result.presence); setTotal(result.overall); setProblem(""); setDeep("done"); onDoneRef.current?.(); }
       else if (result.status === "running") setDeep("running");
       else if (result.status === "failed" || result.status === "refused") { setDeep("failed"); setProblem(result.error ?? "The full-video review did not finish."); }
     } catch { /* offline for a moment: the next check tries again */ }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Camera, Activity, ArrowUpRight, BarChart3, BookOpen, CheckCircle2, Clock3, GraduationCap, ShieldCheck, Users, Video, TrendingUp, HeartPulse } from "lucide-react";
+import { FileText, Camera, Activity, ArrowUpRight, BarChart3, BookOpen, CheckCircle2, Clock3, GraduationCap, ShieldCheck, Users, Video, TrendingUp, HeartPulse } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
 type Summary = {
@@ -32,6 +32,7 @@ const nav = [
   ["Overview", "/workspace/overview", BarChart3],
   ["Students", "/workspace/students", Users],
   ["Interview activity", "/workspace/activity", Video],
+  ["Student reports", "/workspace/reports", FileText],
   ["Video interviews", "/workspace/videos", Camera],
   ["Analytics & reports", "/workspace/analytics", Activity],
   ["Improvement hub", "/workspace/improvement", TrendingUp],
