@@ -102,4 +102,3 @@ export function missingSkills(jobSkills: string[], resumeText: string): string[]
   return jobSkills.filter((s) => { const w = wordsIn(s).filter((x) => x !== "ms" && x !== "microsoft"); return w.length > 0 && !hay.includes(` ${w.join(" ")} `); }).slice(0, 8);
 }
 
-export const ROLE_IDEAS = ["Marketing Executive", "Sales Executive", "Business Development Executive", "Financial Analyst", "HR Executive", "Operations Executive", "Business Analyst", "Management Trainee"];

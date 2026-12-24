@@ -6,16 +6,18 @@ import { useState } from "react";
 import { Copy, Download, FileText, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import OldResume from "./old-resume";
-import { ROLE_IDEAS, type ResumeContent } from "@/lib/resume/content";
+import RolePicker from "./role-picker";
+import { type ResumeContent } from "@/lib/resume/content";
 
 export type ResumeCard = { id: string; role: string; content: ResumeContent; updated: string; left: number; used: number };
 const small = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50";
 
-export default function ResumeList({ resumes, start, studentId, collegeId, askedRole, back }: { resumes: ResumeCard[]; start: ResumeContent; studentId: string; collegeId: string; askedRole: string; back: string | null }) {
+export default function ResumeList({ resumes, recent, start, studentId, collegeId, askedRole, back }: { resumes: ResumeCard[]; recent: string[]; start: ResumeContent; studentId: string; collegeId: string; askedRole: string; back: string | null }) {
   const router = useRouter();
   const [making, setMaking] = useState(resumes.length === 0 || Boolean(askedRole));
   const [old, setOld] = useState(false);
-  const [role, setRole] = useState(askedRole);
+  const [role, setRole] = useState(askedRole || recent[0] || "");
+  const [pickerKey, setPickerKey] = useState(0);
   const [from, setFrom] = useState(resumes[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,7 +46,7 @@ export default function ResumeList({ resumes, start, studentId, collegeId, asked
     <div className="space-y-4">
       {back && <Link href={back} className="inline-block text-sm font-semibold text-indigo-700">← Back to the job you were applying to</Link>}
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-      {old && <OldResume mine={resumes.map((r) => ({ id: r.id, role: r.role }))} studentId={studentId} collegeId={collegeId} startRole={role || askedRole} tail={tail} onClose={() => setOld(false)} />}
+      {old && <OldResume recent={recent} mine={resumes.map((r) => ({ id: r.id, role: r.role }))} studentId={studentId} collegeId={collegeId} startRole={askedRole || recent[0] || ""} tail={tail} onClose={() => setOld(false)} />}
       {!old && (
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => { setOld(true); setError(""); }} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white"><FileUp size={16} /> Change my old resume</button>
@@ -54,9 +56,7 @@ export default function ResumeList({ resumes, start, studentId, collegeId, asked
       {!old && making && (
         <form onSubmit={(e) => { e.preventDefault(); void create(); }} className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6">
           <h2 className="font-bold text-slate-900">{resumes.length ? "New resume" : "Or write a new one step by step"}</h2>
-          <label className="mt-4 block text-sm font-semibold text-slate-700">Which role is it for?
-            <input value={role} onChange={(e) => setRole(e.target.value)} maxLength={60} placeholder="For example: Marketing Executive" className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 sm:max-w-md" /></label>
-          <div className="mt-3 flex flex-wrap gap-2">{ROLE_IDEAS.map((r) => <button key={r} type="button" onClick={() => setRole(r)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${role === r ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>{r}</button>)}</div>
+          <RolePicker key={pickerKey} recent={recent} value={role} onChange={setRole} />
           {resumes.length > 0 && !same && (
             <label className="mt-4 block text-sm font-semibold text-slate-700">Start from
               <select value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium sm:max-w-md">{resumes.map((r) => <option key={r.id} value={r.id}>A copy of my {r.role} resume</option>)}<option value="">An empty resume</option></select>
@@ -81,7 +81,7 @@ export default function ResumeList({ resumes, start, studentId, collegeId, asked
                   <Link href={`/jobs/resumes/${r.id}${tail}`} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white"><Pencil size={14} /> Edit</Link>
                   <a href={`/api/resumes/${r.id}?format=pdf`} className={small}><Download size={14} /> PDF</a>
                   <a href={`/api/resumes/${r.id}?format=docx`} className={small}><Download size={14} /> Word</a>
-                  <button type="button" onClick={() => { setFrom(r.id); setRole(""); setMaking(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={small}><Copy size={14} /> Copy for another role</button>
+                  <button type="button" onClick={() => { const next = recent.find((x) => x.toLowerCase() !== r.role.toLowerCase()) ?? ""; setFrom(r.id); setRole(next); setPickerKey((n) => n + 1); setOld(false); setMaking(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={small}><Copy size={14} /> Copy for another role</button>
                   <button type="button" aria-label={`Delete ${r.role} resume`} onClick={() => setRemoving(r.id)} className={`${small} text-red-700`}><Trash2 size={14} /></button>
                 </div>
               )}

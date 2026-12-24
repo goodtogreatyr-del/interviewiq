@@ -5,7 +5,7 @@ import { Check, Search } from "lucide-react";
 import { POPULAR_ROLES, ROLE_POOL, suggestRoles } from "@/lib/jobs/roles";
 
 // The role box with suggestions: well-known roles, and roles other students searched. Any other text is fine too.
-export default function RoleInput({ value, searched, className }: { value: string; searched: string[]; className: string }) {
+export default function RoleInput({ value, searched, className, labelledBy = "role-label", autoFocus, onValue }: { value: string; searched: string[]; className: string; labelledBy?: string; autoFocus?: boolean; onValue?: (text: string) => void }) {
   const id = useId();
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
@@ -13,13 +13,13 @@ export default function RoleInput({ value, searched, className }: { value: strin
   const ready = useMemo(() => new Set(searched.map((s) => s.toLowerCase())), [searched]);
   const list = useMemo(() => (text.trim() ? suggestRoles(text, [...ROLE_POOL, ...searched]) : POPULAR_ROLES), [text, searched]);
   const shown = open && list.length > 0 && !(list.length === 1 && list[0].toLowerCase() === text.trim().toLowerCase());
-  const choose = (r: string) => { setText(r); setOpen(false); setAt(-1); };
+  const choose = (r: string) => { setText(r); onValue?.(r); setOpen(false); setAt(-1); };
 
   return (
     <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
-      <input name="q" id={id} role="combobox" aria-labelledby="role-label" aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={shown && at >= 0 ? `${id}-${at}` : undefined}
+      <input name="q" id={id} role="combobox" aria-labelledby={labelledBy} autoFocus={autoFocus} aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={shown && at >= 0 ? `${id}-${at}` : undefined}
         value={text} maxLength={60} autoComplete="off" placeholder="For example: Marketing executive" className={className}
-        onFocus={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true); setAt(-1); }}
+        onFocus={() => setOpen(true)} onChange={(e) => { setText(e.target.value); onValue?.(e.target.value); setOpen(true); setAt(-1); }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setOpen(true); setAt((i) => (i + (e.key === "ArrowDown" ? 1 : i < 0 ? 0 : -1) + list.length) % list.length); }
           else if (e.key === "Enter" && shown && at >= 0) { e.preventDefault(); choose(list[at]); }

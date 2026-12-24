@@ -4,14 +4,15 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { AlertCircle, ArrowRight, CheckCircle2, FileUp, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { linesOf, ROLE_IDEAS, skillList, type ResumeContent } from "@/lib/resume/content";
+import RolePicker from "./role-picker";
+import { linesOf, skillList, type ResumeContent } from "@/lib/resume/content";
 
 type Made = { role: string; content: ResumeContent; numbers: string[]; found: string[]; missing: string[]; jobs: number; changes: Array<{ before: string; after: string }> };
 type Mine = { id: string; role: string };
 const field = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
 
 // Old resume in, ATS-friendly resume out. The student sees every change and saves it only if it is right.
-export default function OldResume({ mine, studentId, collegeId, startRole, tail, onClose }: { mine: Mine[]; studentId: string; collegeId: string; startRole: string; tail: string; onClose: () => void }) {
+export default function OldResume({ mine, recent, studentId, collegeId, startRole, tail, onClose }: { mine: Mine[]; recent: string[]; studentId: string; collegeId: string; startRole: string; tail: string; onClose: () => void }) {
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
   const [role, setRole] = useState(startRole);
@@ -63,8 +64,7 @@ export default function OldResume({ mine, studentId, collegeId, startRole, tail,
       {!made ? (
         <form onSubmit={(e) => { e.preventDefault(); void make(); }}>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">Give us your old resume and the role you want. We rewrite it in a simple format that resume software can read, with the words employers use for that role.</p>
-          <label className="mt-5 block text-sm font-semibold text-slate-700">Which role is it for?<input value={role} onChange={(e) => setRole(e.target.value)} maxLength={60} placeholder="For example: Marketing Executive" className={`${field} sm:max-w-md`} /></label>
-          <div className="mt-3 flex flex-wrap gap-2">{ROLE_IDEAS.map((r) => <button key={r} type="button" onClick={() => setRole(r)} aria-pressed={role === r} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${role === r ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>{r}</button>)}</div>
+          <RolePicker recent={recent} value={role} onChange={setRole} />
 
           <fieldset className="mt-6"><legend className="text-sm font-semibold text-slate-700">Your old resume</legend>
             <div className="mt-2 flex flex-wrap gap-2">{([["file", "Upload a file"], ["text", "Paste the text"], ...(mine.length ? [["saved", "Use one saved here"]] : [])] as Array<["file" | "text" | "saved", string]>).map(([id, name]) => <button key={id} type="button" aria-pressed={way === id} onClick={() => { setWay(id); setError(""); }} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${way === id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 text-slate-700"}`}>{name}</button>)}</div>
