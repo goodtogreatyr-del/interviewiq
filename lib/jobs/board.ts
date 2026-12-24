@@ -1,0 +1,24 @@
+// Names and rules shared by the job pages.
+export const REGULAR_PORTALS = ["naukri", "linkedin", "iimjobs"];
+export const PORTAL_NAMES: Record<string, string> = { naukri: "Naukri", linkedin: "LinkedIn", iimjobs: "iimjobs", linkedin_post: "LinkedIn post" };
+export const FIELD_NAMES: Record<string, string> = { it: "Tech", finance: "Finance", marketing: "Marketing", hr: "HR", sales: "Sales", operations: "Operations", other: "Other" };
+export const MAX_SELECTED = 15;
+
+export type Facets = { portals: Record<string, { jobs: number; experience: number; salary: number }>; cities: string[] };
+export function toFacets(raw: unknown): Facets {
+  const v = (raw ?? {}) as Partial<Facets>;
+  return { portals: v.portals && typeof v.portals === "object" ? v.portals : {}, cities: Array.isArray(v.cities) ? v.cities : [] };
+}
+
+// A filter is offered only when the portal's own jobs carry that detail. A quarter of them is enough to be useful.
+export function supportOf(f: Facets, portal: string): { experience: boolean; salary: boolean } {
+  const enough = (p: string, key: "experience" | "salary") => { const x = f.portals[p]; return Boolean(x && x.jobs > 0 && x[key] / x.jobs >= 0.25); };
+  const list = portal ? [portal] : REGULAR_PORTALS;
+  return { experience: list.some((p) => enough(p, "experience")), salary: list.some((p) => enough(p, "salary")) };
+}
+
+// "marketing analyst" becomes two word-start patterns, so "HR" does not match "through" and word order does not matter.
+export function searchWords(q: string): string[] {
+  return q.toLowerCase().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).slice(0, 6).map((w) => `\\m${w.replace(/^[^\p{L}\p{N}]+/u, "").replace(/[.,&-]+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+}
+export const uuidList = (v: string) => [...new Set(v.split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)))].slice(0, MAX_SELECTED);

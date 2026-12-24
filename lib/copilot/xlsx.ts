@@ -6,7 +6,7 @@ export type WorkbookCell = string | number | null | undefined | { v: string | nu
 // with the "head" style, no filter, and column widths are given in `widths`.
 export type WorkbookSheet = { name: string; rows: WorkbookCell[][]; layout?: "table" | "report"; widths?: number[]; freezeColumns?: number };
 
-function escapeXml(value: string) {
+export function escapeXml(value: string) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
@@ -71,7 +71,7 @@ function crc32(buffer: Buffer) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function zipStored(files: Array<{ name: string; content: string }>) {
+export function zipStored(files: Array<{ name: string; content: string }>) {
   const localParts: Buffer[] = [];
   const centralParts: Buffer[] = [];
   let offset = 0;

@@ -146,15 +146,38 @@ export function parsePosted(value: unknown, now = new Date()): string | null {
   return iso(parsed);
 }
 
+const FIELD_RULES: Array<[string, RegExp]> = [
+  ["hr", /(\bhr\b|human resource|talent acquisition|recruit|payroll|people (ops|partner)|learning and development|l&d)/],
+  ["sales", /(\bsales\b|business development|\bbde?\b|account executive|relationship manager|key account)/],
+  ["it", /(software|developer|engineer|devops|data (scientist|engineer|analyst)|python|\bjava\b|react|full.?stack|\bqa\b|tester|machine learning|\bai\b|cloud|cyber|it support|programmer)/],
+  ["finance", /(financ|account|\baudit|\btax\b|taxation|banking|credit|investment|equity|treasury|\brisk\b|\bca\b|\bcfa\b|fp&a|\bloans?\b|insurance|actuar)/],
+  ["marketing", /(marketing|\bbrand|\bseo\b|content|social media|digital|growth|campaign|communications|\bpr\b|copywrit)/],
+  ["operations", /(operations|supply chain|logistics|procurement|warehouse|process|project manag|program manag|product manag|consult|strategy|analyst)/],
+];
+
+// The title says what the job is. Skills are read only when the title gives no answer, because one stray skill
+// ("Software" on a courier sales job) used to file the job under the wrong field.
 export function categorize(title: string, skills: string[]): string {
-  const t = `${title} ${skills.slice(0, 5).join(" ")}`.toLowerCase();
-  if (/(software|developer|engineer|devops|data (scientist|engineer|analyst)|python|java\b|react|full.?stack|qa\b|tester|machine learning|ai\b|cloud|cyber|it support|programmer)/.test(t)) return "it";
-  if (/(financ|account|audit|tax|banking|credit|investment|equity|treasury|risk|\bca\b|cfa|fp&a|loan|insurance|actuar)/.test(t)) return "finance";
-  if (/(marketing|brand|seo|content|social media|digital|growth|campaign|communications|pr\b|copywrit)/.test(t)) return "marketing";
-  if (/(\bhr\b|human resource|talent|recruit|payroll|people (ops|partner)|learning and development|l&d)/.test(t)) return "hr";
-  if (/(sales|business development|\bbd\b|account executive|relationship manager|inside sales|key account)/.test(t)) return "sales";
-  if (/(operations|supply chain|logistics|procurement|warehouse|process|project manag|program manag|product manag|consult|strategy|analyst)/.test(t)) return "operations";
+  for (const text of [title.toLowerCase(), skills.slice(0, 5).join(" ").toLowerCase()]) {
+    const hit = FIELD_RULES.find(([, rule]) => rule.test(text));
+    if (hit) return hit[0];
+  }
   return "other";
+}
+
+// LinkedIn has no years-of-experience field, but most descriptions state it.
+export function experienceFromText(text: string): { min: number | null; max: number | null } {
+  const m = /(\d{1,2})\s*(?:(?:-|–|to)\s*(\d{1,2})\s*)?\+?\s*(?:years?|yrs?)[^.\n]{0,30}experience/i.exec(text);
+  if (m && Number(m[1]) <= 20) return { min: Number(m[1]), max: m[2] ? Number(m[2]) : null };
+  return /\bfreshers?\b[^.\n]{0,40}(welcome|can apply|apply|eligible)|open to freshers|no (prior )?experience (is )?(required|needed)/i.test(text) ? { min: 0, max: null } : { min: null, max: null };
+}
+
+// Indian portals list several cities on one job. All of them are kept, so a search for the second city finds it too.
+export function allCities(raw: string): string {
+  const names = raw.split(/[,/|;]/).map(normCity).filter(Boolean).filter((c, i, all) => all.indexOf(c) === i);
+  let out = "";
+  for (const n of names) { const next = out ? `${out}, ${n}` : n; if (next.length > 95) break; out = next; }
+  return out;
 }
 
 function remoteType(row: Record<string, unknown>, text: string, fieldMap?: Record<string, unknown> | null): "remote" | "hybrid" | "onsite" | null {
@@ -311,6 +334,7 @@ export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult
       : flatText(pick(row, "experience", fieldMap));
     exp = parseExperience(expText);
   }
+  if (ctx.kind === "linkedin" && exp.min === null && exp.max === null) exp = experienceFromText(description ?? "");
 
   const smin = pick(row, "salaryMin", fieldMap);
   const smax = pick(row, "salaryMax", fieldMap);
@@ -341,7 +365,7 @@ export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult
       portal,
       title: title.slice(0, 300),
       company: company.slice(0, 200),
-      city,
+      city: ctx.kind === "naukri" || ctx.kind === "iimjobs" ? allCities(locText) || city : city,
       remote_type: remoteType(row, `${locText} ${title}`, fieldMap),
       exp_min: exp.min,
       exp_max: exp.max,
