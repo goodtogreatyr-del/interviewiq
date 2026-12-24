@@ -12,11 +12,12 @@ import JobFilters from "./job-filters";
 import JobTabs from "./job-tabs";
 import LiveSearch from "./live-search";
 import { SelectBar, SelectBox, SelectPage } from "./select-jobs";
-import { applyHref, FIELD_NAMES, FRESH_DAYS, PORTAL_NAMES, REGULAR_PORTALS, searchWords, supportOf, notInTitle, titleFilters, toFacets, type Facets } from "@/lib/jobs/board";
+import { applyHref, MAX_SELECTED, FIELD_NAMES, FRESH_DAYS, PORTAL_NAMES, REGULAR_PORTALS, searchWords, supportOf, notInTitle, titleFilters, toFacets, type Facets } from "@/lib/jobs/board";
 
 export const dynamic = "force-dynamic";
 
-const PAGE_SIZE = 25;
+// One page is one batch: the most jobs a student can apply to at one time.
+const PAGE_SIZE = MAX_SELECTED;
 const CATEGORIES = ["it", "finance", "marketing", "hr", "sales", "operations", "other"];
 // Hot posts are grouped by the field being hired for, in this order.
 const FIELD_ORDER = ["it", "sales", "marketing", "operations", "finance", "hr", "other"];
@@ -204,13 +205,10 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const { data: mine } = isTeam ? { data: null } : await supabase.from("job_student_actions").select("job_id").eq("applied", true);
   const selectable = type === "regular" && !isTeam ? jobs.filter((j) => !byJob.get(j.id as string)?.applied).map((j) => ({ id: j.id as string, title: String(j.title), portal: String(j.portal) })) : [];
 
-  // the select-all box takes the jobs whose title matches the search; related ones are ticked one by one
-  const titled = new Set(jobs.slice(0, Math.max(0, exact - pageStart)).map((j) => j.id as string));
-  const allMatch = searchWords(q).length > 0 && selectable.some((j) => titled.has(j.id));
-  const selectAll = allMatch ? selectable.filter((j) => titled.has(j.id)) : selectable;
+  // ticks belong to this search and this page: the next page starts empty, so all its jobs can be ticked
   const scopeParams = new URLSearchParams(params);
   scopeParams.delete("sort");
-  const scope = `jobs?${scopeParams.toString()}`;
+  const scope = `jobs?${scopeParams.toString()}&p=${page}`;
   const here = page > 1 ? pageHref(page) : params.size ? `/jobs?${params.toString()}` : "/jobs";
 
   return (
@@ -261,7 +259,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
         )}
 
-        {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectAll} scope={scope} what={allMatch ? `“${q}” jobs` : "jobs"} />}
+        {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectable} scope={scope} page={page} pages={pages} />}
         <ul className="mt-3 space-y-3">
           {(jobs ?? []).map((job, idx) => {
             const field = fieldOf(job);

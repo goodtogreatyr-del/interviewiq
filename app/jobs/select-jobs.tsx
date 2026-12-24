@@ -15,18 +15,21 @@ export function SelectBox({ job, applied, scope }: { job: Picked; applied: boole
   );
 }
 
-// One press ticks, the next press unticks. When a page holds more jobs than can be ticked together, the first 15 are taken.
-export function SelectPage({ jobs, scope, what }: { jobs: Picked[]; scope: string; what: string }) {
+// One page holds at most 15 jobs, the most that can be applied to at one time. One press ticks them all, the next unticks.
+export function SelectPage({ jobs, scope, page, pages }: { jobs: Picked[]; scope: string; page: number; pages: number }) {
   const picked = usePicked(scope);
   if (!jobs.length) return null;
   const mine = (id: string) => jobs.some((j) => j.id === id);
   const here = picked.filter((p) => mine(p.id)).length;
   const full = here > 0 && (here === jobs.length || picked.length >= MAX_SELECTED);
   return (
-    <label className="mt-3 flex w-fit cursor-pointer items-center gap-3 px-4 text-sm font-semibold text-slate-700 md:px-5">
-      <input type="checkbox" checked={full} ref={(el) => { if (el) el.indeterminate = here > 0 && !full; }} onChange={() => setPicked(scope, full ? picked.filter((p) => !mine(p.id)) : [...picked, ...jobs.filter((j) => !picked.some((p) => p.id === j.id))])} className={box} />
-      {full ? "Unselect all" : jobs.length > MAX_SELECTED ? `Select the first ${MAX_SELECTED} ${what}` : `Select all ${what} on this page`}
-    </label>
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 px-4 md:px-5">
+      <label className="flex w-fit cursor-pointer items-center gap-3 text-sm font-semibold text-slate-700">
+        <input type="checkbox" checked={full} ref={(el) => { if (el) el.indeterminate = here > 0 && !full; }} onChange={() => setPicked(scope, full ? picked.filter((p) => !mine(p.id)) : [...picked, ...jobs.filter((j) => !picked.some((p) => p.id === j.id))])} className={box} />
+        {full ? "Unselect all" : `Select all ${jobs.length} ${jobs.length === 1 ? "job" : "jobs"} on this page`}
+      </label>
+      {pages > 1 && <span className="text-xs text-slate-500">Page {page} of {pages}. Apply to this page, then go to the next one.</span>}
+    </div>
   );
 }
 
