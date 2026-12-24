@@ -44,7 +44,7 @@ export default function JobFilters({ hot, hk, hq, facets, values }: { hot: boole
         {!hot && can.salary && <label className={label}>Salary at least<select name="salary" defaultValue={values.salary} className={field}><option value="">Any</option>{[...new Set(["3", "5", "7", "10", "15", values.salary])].filter(Boolean).map((v) => <option key={v} value={v}>{v} LPA</option>)}</select></label>}
       </div>
       {!hot && (missing || silent.length > 0) && (
-        <p className="mt-3 text-xs leading-5 text-slate-500">{missing ? `${name} jobs do not give ${missing}, so ${missing.includes(" or ") ? "those filters are" : "that filter is"} not shown.` : `${silent.join(" and ")} does not give years of experience. Those jobs stay in the list, marked “Experience not mentioned”.`}</p>
+        <p className="mt-3 text-xs leading-5 text-slate-500">{missing ? `Most ${name} jobs do not state ${missing}, so ${missing.includes(" or ") ? "those filters are" : "that filter is"} not shown.` : `${silent.join(" and ")} jobs often do not state years of experience. They stay in the list, marked “Experience not mentioned”.`}</p>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"><Search size={16} /> Search</button>

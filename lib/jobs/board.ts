@@ -10,9 +10,9 @@ export function toFacets(raw: unknown): Facets {
   return { portals: v.portals && typeof v.portals === "object" ? v.portals : {}, cities: Array.isArray(v.cities) ? v.cities : [] };
 }
 
-// A filter is offered only when the portal's own jobs carry that detail. A quarter of them is enough to be useful.
+// A filter is offered only when the portal's own jobs carry that detail. At least half of them must have it.
 export function supportOf(f: Facets, portal: string): { experience: boolean; salary: boolean } {
-  const enough = (p: string, key: "experience" | "salary") => { const x = f.portals[p]; return Boolean(x && x.jobs > 0 && x[key] / x.jobs >= 0.25); };
+  const enough = (p: string, key: "experience" | "salary") => { const x = f.portals[p]; return Boolean(x && x.jobs > 0 && x[key] / x.jobs >= 0.5); };
   const list = portal ? [portal] : REGULAR_PORTALS;
   return { experience: list.some((p) => enough(p, "experience")), salary: list.some((p) => enough(p, "salary")) };
 }
