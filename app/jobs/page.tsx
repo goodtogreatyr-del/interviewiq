@@ -12,7 +12,7 @@ import JobFilters from "./job-filters";
 import JobTabs from "./job-tabs";
 import LiveSearch from "./live-search";
 import { SelectBar, SelectBox, SelectPage } from "./select-jobs";
-import { FIELD_NAMES, PORTAL_NAMES, REGULAR_PORTALS, searchWords, supportOf, notInTitle, titleFilters, toFacets, type Facets } from "@/lib/jobs/board";
+import { FIELD_NAMES, FRESH_DAYS, PORTAL_NAMES, REGULAR_PORTALS, searchWords, supportOf, notInTitle, titleFilters, toFacets, type Facets } from "@/lib/jobs/board";
 
 export const dynamic = "force-dynamic";
 
@@ -103,6 +103,12 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     // hot posts often name no place: they stay, shown after the city matches
     if (cityLike && !cityError) qb = qb.or([...(/\bncr\b/i.test(cityLike) ? NCR : NCR.includes(cityLike) ? [cityLike, "Delhi NCR"] : [cityLike]).map((c) => `city.ilike.%${c}%`), ...(type === "hot" ? ["city.eq.India"] : [])].join(","));
     if (exp !== null) qb = qb.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
+    if (type === "regular") {
+      // the date on the card; the day we found the job only when the portal gave no date
+      const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      const since = new Date(Date.parse(`${today}T00:00:00Z`) - FRESH_DAYS * 86400000).toISOString().slice(0, 10);
+      qb = qb.or(`posted_date.gte.${since},and(posted_date.is.null,first_seen.gte.${since}T00:00:00+05:30)`);
+    }
     // a job that states no salary (or no experience, above) is not dropped: that filter is simply ignored for it
     if (minSalary !== null) qb = qb.or(`salary_max.gte.${minSalary},and(salary_max.is.null,salary_min.gte.${minSalary}),has_salary.is.false`);
     return qb;
@@ -239,11 +245,11 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
 
         {total === 0 && hasFilters && tabTotal > 0 ? (
           <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            {type === "hot" ? <>Nothing matches these filters, but this tab has <b>{tabTotal}</b> hiring {tabTotal === 1 ? "post" : "posts"} without them. Try a broader role.</> : <>No saved job matches yet. New jobs from the portals will appear here if they are found. You can also try a broader role or remove a filter.</>}
+            {type === "hot" ? <>Nothing matches these filters, but this tab has <b>{tabTotal}</b> hiring {tabTotal === 1 ? "post" : "posts"} without them. Try a broader role.</> : <>No saved job from the last {FRESH_DAYS} days matches yet. New jobs from the portals will appear here if they are found. You can also try a broader role or remove a filter.</>}
             <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="ml-2 font-bold text-indigo-700 underline">Clear filters and show all</Link>
           </div>
         ) : (
-          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : "No jobs yet.") : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} found${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
+          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
         )}
 
         {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectable} />}

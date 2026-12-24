@@ -3,6 +3,7 @@ export const REGULAR_PORTALS = ["naukri", "linkedin", "iimjobs"];
 export const PORTAL_NAMES: Record<string, string> = { naukri: "Naukri", linkedin: "LinkedIn", iimjobs: "iimjobs", linkedin_post: "LinkedIn post" };
 export const FIELD_NAMES: Record<string, string> = { it: "Tech", finance: "Finance", marketing: "Marketing", hr: "HR", sales: "Sales", operations: "Operations", other: "Other" };
 export const MAX_SELECTED = 15;
+export const FRESH_DAYS = 7; // the Regular jobs board shows nothing older; jobs_board_facets() counts by the same rule
 
 export type Facets = { portals: Record<string, { jobs: number; experience: number; salary: number }>; cities: string[] };
 export function toFacets(raw: unknown): Facets {
