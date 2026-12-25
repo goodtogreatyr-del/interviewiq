@@ -127,6 +127,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     if (c !== "other") return c;
     return categorize(`${j.title ?? ""} ${j.matched_keyword ?? ""} ${String(j.description ?? "").slice(0, 400)}`, Array.isArray(j.skills) ? (j.skills as string[]) : []);
   };
+  // experience a hot post asks for: from the saved columns, else read from the post text
+  const expOf = (j: JobRow) => (j.exp_min !== null || j.exp_max !== null ? { min: j.exp_min as number | null, max: j.exp_max as number | null } : postExperience(String(j.description ?? "")));
+  const stated = (j: JobRow) => { const e = expOf(j); return e.min !== null || e.max !== null; };
   type HotRow = { query_key: string; label: string; status: string; fetched_at: string | null; post_count: number };
   let hotRows: HotRow[] = [];
   let active: Resolved | null = null;
@@ -153,7 +156,6 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       const { data } = await hotQuery.order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false }).limit(200);
       // India only: posts that name a foreign place and nothing Indian are hidden (older saved posts included)
       // experience is read from the post itself: LinkedIn post search has no experience filter
-      const expOf = (j: JobRow) => (j.exp_min !== null || j.exp_max !== null ? { min: j.exp_min as number | null, max: j.exp_max as number | null } : postExperience(String(j.description ?? "")));
       const fits = (j: JobRow) => { if (exp === null) return true; const e = expOf(j); return (e.min === null || e.min <= exp) && (e.max === null || e.max >= exp); };
       // the blue box narrows the saved posts; related words count ("sales" finds "BDE"), best matches first
       const score = narrowMatcher(q);
@@ -162,6 +164,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       if (score) jobs.sort((a, b) => score(textOf(b)) - score(textOf(a)));
     }
     if (!q) jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)) || Number(a.city === "India") - Number(b.city === "India"));
+    // with an experience chosen: posts that state a fitting experience first, then those that state none
+    if (exp !== null) jobs.sort((a, b) => Number(!stated(a)) - Number(!stated(b)));
     count = jobs.length;
   } else {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -269,20 +273,25 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="ml-2 font-bold text-indigo-700 underline">Clear filters and show all</Link>
           </div>
         ) : (
-          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? `${total} hiring post${total === 1 ? "" : "s"}, grouped by field` : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
+          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? (exp !== null ? `${total} hiring post${total === 1 ? "" : "s"}: ${jobs.filter(stated).length} say they fit your experience, ${jobs.filter((j) => !stated(j)).length} do not mention experience` : `${total} hiring post${total === 1 ? "" : "s"}, grouped by field`) : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
         )}
 
         {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectable} scope={scope} page={page} pages={pages} />}
         <ul className="mt-3 space-y-3">
           {(jobs ?? []).map((job, idx) => {
             const field = fieldOf(job);
-            const newGroup = type === "hot" && (idx === 0 || fieldOf(jobs[idx - 1]) !== field);
+            // hot posts are grouped by field, or, with an experience chosen, by whether the post states one
+            const groupOf = (j: JobRow) => (exp !== null ? (stated(j) ? "stated" : "unstated") : fieldOf(j));
+            const group = groupOf(job);
+            const newGroup = type === "hot" && (idx === 0 || groupOf(jobs[idx - 1]) !== group);
+            const groupLabel = group === "stated" ? (exp === 0 ? "Open to freshers, as the post says" : `Fits ${exp} ${exp === 1 ? "year" : "years"} of experience, as the post says`) : group === "unstated" ? "Experience not mentioned in the post: read it before applying" : (FIELD_LABEL[field] ?? "Other");
+            const hotYears = type === "hot" ? (() => { const e = expOf(job); return years(e.min, e.max); })() : null;
             const act = byJob.get(job.id as string);
-            const meta = [years(job.exp_min, job.exp_max) ?? (type === "regular" ? "Experience not mentioned" : null), money(job.salary_min, job.salary_max) ?? (type === "regular" && minSalary !== null ? "Salary not mentioned" : null), job.remote_type].filter(Boolean) as string[];
+            const meta = [(type === "hot" ? hotYears : years(job.exp_min, job.exp_max)) ?? (type === "regular" ? "Experience not mentioned" : null), money(job.salary_min, job.salary_max) ?? (type === "regular" && minSalary !== null ? "Salary not mentioned" : null), job.remote_type].filter(Boolean) as string[];
             return (
               <Fragment key={job.id as string}>
               {type === "regular" && searchWords(q).length > 0 && pageStart + idx === exact && total > exact && <li className="pt-4 text-sm font-bold text-slate-900">Related jobs <span className="font-normal text-slate-500">found for this search, with a different title</span></li>}
-              {newGroup && <li className="pt-3 text-xs font-extrabold uppercase tracking-widest text-orange-600">{FIELD_LABEL[field] ?? "Other"} <span className="text-slate-400">· {jobs.filter((j) => fieldOf(j) === field).length}</span></li>}
+              {newGroup && <li className="pt-3 text-xs font-extrabold uppercase tracking-widest text-orange-600">{groupLabel} <span className="text-slate-400">· {jobs.filter((j) => groupOf(j) === group).length}</span></li>}
               <li className={`rounded-2xl border bg-white p-4 shadow-soft md:p-5 ${type === "hot" ? "border-orange-200" : "border-slate-200"}`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 flex-1 items-start gap-3">
