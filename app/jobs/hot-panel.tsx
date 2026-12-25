@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Flame, Loader2, RefreshCw, Search } from "lucide-react";
+import { Flame, Loader2, Search } from "lucide-react";
 
 export type HotChip = { key: string; label: string; state: "none" | "fresh" | "old"; count: number };
 type Phase = "idle" | "checking" | "cached" | "running" | "ready" | "cap" | "failed" | "unavailable" | "error";
@@ -28,7 +28,6 @@ export default function HotPanel({ chips, activeHk, activeHq, cityText, cityErro
   const [pickHk, setPickHk] = useState<string | null>(activeHq ? null : activeHk);
   const [custom, setCustom] = useState(activeHq ?? "");
   const [cityBox, setCityBox] = useState(cityText);
-  const [warm, setWarm] = useState<string | null>(null);
   const token = useRef(0);
 
   const post = useCallback(async (payload: Record<string, unknown>) => {
@@ -75,30 +74,6 @@ export default function HotPanel({ chips, activeHk, activeHq, cityText, cityErro
     }
   }
 
-  async function warmAll() {
-    if (!window.confirm(`Fetch fresh posts for all ${chips.length} fields now? Fields saved in the last day are skipped, only the rest are fetched.`)) return;
-    setWarm("Starting…");
-    const runs: string[] = [];
-    let skipped = 0;
-    let blocked = false;
-    for (const c of chips) {
-      const { data } = await post({ hk: c.key });
-      if (data.state === "running" && data.runId) runs.push(String(data.runId));
-      else if (data.state === "cap") { blocked = true; break; }
-      else skipped += 1;
-    }
-    let left = [...runs];
-    for (let i = 0; i < 60 && left.length > 0; i += 1) {
-      setWarm(`Fetching… ${runs.length - left.length} of ${runs.length} done`);
-      await new Promise((r) => setTimeout(r, 7000));
-      const next: string[] = [];
-      for (const id of left) { const { data } = await post({ runId: id }); if (data.state === "running") next.push(id); }
-      left = next;
-    }
-    setWarm(`Done. ${runs.length} fetched, ${skipped} already fresh${blocked ? ", stopped at today's limit" : ""}.`);
-    router.refresh();
-  }
-
   const banner = (() => {
     if (phase === "checking") return { tone: "slate", text: "Checking saved results…", spin: true };
     if (phase === "running") return { tone: "orange", text: `Fetching fresh LinkedIn posts for “${activeLabel ?? "your search"}”. This takes 1–2 minutes, you can wait here.`, spin: true };
@@ -118,11 +93,9 @@ export default function HotPanel({ chips, activeHk, activeHq, cityText, cityErro
     <section className="mt-4 rounded-2xl border border-orange-200 bg-white p-4 shadow-soft">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><Flame size={16} className="text-orange-500" /> Find hiring posts on LinkedIn</div>
-        {leader && <button onClick={() => void warmAll()} disabled={warm !== null && !warm.startsWith("Done")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-60"><RefreshCw size={12} /> {warm ?? "Refresh all fields"}</button>}
       </div>
-      <p className="mt-2 text-xs font-semibold text-slate-600">Pick a domain</p>
+      <p className="mt-2 text-xs font-semibold text-slate-600">Pick one domain</p>
       <div className="mt-1.5 flex flex-wrap gap-2 text-xs font-semibold">
-        <Link href={`/jobs?type=hot${keep}`} className={`rounded-full border px-3 py-1.5 ${!activeHk && !activeHq ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-600"}`}>All hot posts</Link>
         {chips.map((c) => { const on = !custom.trim() && pickHk === c.key; return (
           <button type="button" key={c.key} aria-pressed={on} onClick={() => { setPickHk(c.key); setCustom(""); void runSearch({ hk: c.key }); }} className={`rounded-full border px-3 py-1.5 ${on ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-700 hover:border-orange-300"}`}>
             {c.label}{c.count > 0 && <span className={`ml-1 ${on ? "opacity-80" : "text-slate-400"}`}>{c.count}</span>}

@@ -148,7 +148,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       const { data: links } = await supabase.from("hot_search_results").select("job_id").in("query_key", keys).limit(2000);
       ids = [...new Set((links ?? []).map((l) => l.job_id as string))];
     }
-    if (ids !== null && ids.length === 0) {
+    // nothing is listed until the student picks one domain or types one: one field at a time
+    if (ids === null || ids.length === 0) {
       jobs = [];
     } else {
       let hotQuery = common(supabase.from("jobs").select("*").eq("portal", "linkedin_post"));
@@ -267,13 +268,13 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
 
         {type === "regular" && searchWords(q).length > 0 && !cityError && <LiveSearch key={`${q}|${cityLike}`} role={q} city={cityLike} />}
 
-        {total === 0 && hasFilters && tabTotal > 0 ? (
+        {total === 0 && hasFilters && tabTotal > 0 && (type !== "hot" || active) ? (
           <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             {type === "hot" ? <>Nothing matches these filters, but this tab has <b>{tabTotal}</b> hiring {tabTotal === 1 ? "post" : "posts"} without them. Try a broader role.</> : <>No saved job from the last {FRESH_DAYS} days matches yet. New jobs from the portals will appear here if they are found. You can also try a broader role or remove a filter.</>}
             <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="ml-2 font-bold text-indigo-700 underline">Clear filters and show all</Link>
           </div>
         ) : (
-          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? (exp !== null ? `${total} hiring post${total === 1 ? "" : "s"}: ${jobs.filter(stated).length} say they fit your experience, ${jobs.filter((j) => !stated(j)).length} do not mention experience` : q ? `${total} hiring post${total === 1 ? "" : "s"} for “${q}”, best matches first` : `${total} hiring post${total === 1 ? "" : "s"}, grouped by field`) : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
+          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "Pick one domain above, type a role, or open one that students already searched.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? (exp !== null ? `${total} hiring post${total === 1 ? "" : "s"}: ${jobs.filter(stated).length} say they fit your experience, ${jobs.filter((j) => !stated(j)).length} do not mention experience` : q ? `${total} hiring post${total === 1 ? "" : "s"} for “${q}”, best matches first` : `${total} hiring post${total === 1 ? "" : "s"}, grouped by field`) : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
         )}
 
         {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectable} scope={scope} page={page} pages={pages} />}
