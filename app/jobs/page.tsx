@@ -1,11 +1,12 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Briefcase, ExternalLink, Flame, MapPin, X } from "lucide-react";
+import { Briefcase, ExternalLink, Flame, Mail, MapPin, Phone, X } from "lucide-react";
 import { categorize } from "@/lib/jobs/mappers";
 import { PRESETS, cleanKeyword, parseCity, presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
 import { looksForeign } from "@/lib/jobs/mappers";
 import HotPanel, { type HotChip } from "./hot-panel";
+import { emailsIn, phonesIn, postExperience } from "@/lib/jobs/contacts";
 import { createClient } from "@/lib/supabase/server";
 import JobActions from "./job-actions";
 import JobFilters from "./job-filters";
@@ -71,7 +72,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     );
   }
 
-  const q = safe(one(sp.q));
+  const q = one(sp.type) === "hot" ? "" : safe(one(sp.q)); // the Hot tab searches with its own box (hq)
   const city = safe(one(sp.city));
   const category = CATEGORIES.includes(one(sp.category)) ? one(sp.category) : "";
   const portal = REGULAR_PORTALS.includes(one(sp.portal)) ? one(sp.portal) : "";
@@ -103,8 +104,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     if (part === "rest" && words.length) qb = qb.or(notInTitle(words));
     // hot posts often name no place: they stay, shown after the city matches
     if (cityLike && !cityError) qb = qb.or([...(/\bncr\b/i.test(cityLike) ? NCR : NCR.includes(cityLike) ? [cityLike, "Delhi NCR"] : [cityLike]).map((c) => `city.ilike.%${c}%`), ...(type === "hot" ? ["city.eq.India"] : [])].join(","));
-    if (exp !== null) qb = qb.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
-    if (type === "regular") {
+    if (exp !== null && type === "regular") qb = qb.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
+    {
       // the date on the card; the day we found the job only when the portal gave no date
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       const since = new Date(Date.parse(`${today}T00:00:00Z`) - FRESH_DAYS * 86400000).toISOString().slice(0, 10);
@@ -132,13 +133,16 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   if (type === "hot") {
     const { data: rows } = await supabase.from("hot_searches").select("query_key, label, status, fetched_at, post_count");
     hotRows = (rows ?? []) as HotRow[];
-    if (hk) active = resolvePreset(presetByKey(hk)!);
-    else if (hq) { const r = resolveCustom(hq, hotRows); if (!("error" in r)) active = r; }
+    // a typed role, skill or company wins over a domain chip; the city is part of the saved search
+    if (hq) { const r = resolveCustom(hq, hotRows, cityOk); if (!("error" in r)) active = r; }
+    else if (hk) active = resolvePreset(presetByKey(hk)!, cityOk);
 
     let ids: string[] | null = null;
     if (active) {
       // the domain's saved India-wide posts; the city box below only sorts and narrows them
-      const { data: links } = await supabase.from("hot_search_results").select("job_id").eq("query_key", active.key).limit(1000);
+      // with a city: the posts found for that city and the India-wide posts of the same search
+      const keys = [...new Set([active.key, active.key.split("@")[0]])];
+      const { data: links } = await supabase.from("hot_search_results").select("job_id").in("query_key", keys).limit(2000);
       ids = [...new Set((links ?? []).map((l) => l.job_id as string))];
     }
     if (ids !== null && ids.length === 0) {
@@ -148,7 +152,10 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       if (ids) hotQuery = hotQuery.in("id", ids);
       const { data } = await hotQuery.order("posted_date", { ascending: false, nullsFirst: false }).order("first_seen", { ascending: false }).limit(200);
       // India only: posts that name a foreign place and nothing Indian are hidden (older saved posts included)
-      jobs = ((data ?? []) as JobRow[]).filter((j) => (!category || fieldOf(j) === category) && !looksForeign(String(j.description ?? "") + " " + String(j.city ?? "")));
+      // experience is read from the post itself: LinkedIn post search has no experience filter
+      const expOf = (j: JobRow) => (j.exp_min !== null || j.exp_max !== null ? { min: j.exp_min as number | null, max: j.exp_max as number | null } : postExperience(String(j.description ?? "")));
+      const fits = (j: JobRow) => { if (exp === null) return true; const e = expOf(j); return (e.min === null || e.min <= exp) && (e.max === null || e.max >= exp); };
+      jobs = ((data ?? []) as JobRow[]).filter((j) => (!category || fieldOf(j) === category) && fits(j) && !looksForeign(String(j.description ?? "") + " " + String(j.city ?? "")));
     }
     jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)) || Number(a.city === "India") - Number(b.city === "India"));
     count = jobs.length;
@@ -235,13 +242,15 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             cityError={cityError}
             fetchedAt={hotRows.find((h) => h.query_key === active?.key)?.fetched_at ?? null}
             leader={["college_admin", "placement_head"].includes(info.role ?? "")}
+            expText={exp === null ? "" : String(exp)}
+            suggestions={hotRows.filter((h) => !h.query_key.includes("@") && h.post_count > 0 && h.query_key !== active?.key).sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at))).slice(0, 8).map((h) => ({ label: h.label, count: h.post_count, fetchedAt: h.fetched_at, hk: h.query_key.startsWith("preset:") ? h.query_key.slice(7) : null }))}
           />
         )}
 
-        <JobFilters key={params.toString()} hot={type === "hot"} hk={hk} hq={hq} facets={facets}
-          searched={searched} values={{ q, city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />
+        {type === "regular" && <JobFilters key={params.toString()} hot={false} hk={hk} hq={hq} facets={facets}
+          searched={searched} values={{ q, city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />}
         {type === "regular" && cityError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{cityError} The city was left out of this search.</p>}
-        {chips.length > 0 && (
+        {type === "regular" && chips.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold">
             <span className="text-slate-500">Showing only:</span>
             {chips.map((c) => <Link key={c.key} href={without(c.key)} aria-label={`Remove filter ${c.text}`} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-indigo-700 hover:border-indigo-400">{c.text} <X size={13} /></Link>)}
@@ -274,6 +283,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 flex-1 items-start gap-3">
                     {type === "regular" && !isTeam && <SelectBox job={{ id: job.id as string, title: String(job.title), portal: String(job.portal) }} applied={act?.applied ?? false} scope={scope} />}
+                    {type === "hot" && !isTeam && emailsIn(job.description as string).length > 0 && <SelectBox job={{ id: job.id as string, title: String(job.title), portal: String(job.portal) }} applied={false} scope={scope} />}
                     <div className="min-w-0"><h2 className="text-base font-bold text-slate-900">{job.title}</h2>
                     <p className="mt-0.5 text-sm font-medium text-slate-600">{job.company}</p></div>
                   </div>
@@ -288,6 +298,13 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                   {meta.map((m) => <span key={m}>{m}</span>)}
                   <span>{ago(job.posted_date, job.first_seen)}</span>
                 </div>
+                {type === "hot" && (emailsIn(job.description as string).length > 0 || phonesIn(job.description as string).length > 0) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-semibold text-slate-500">Contact in the post:</span>
+                    {emailsIn(job.description as string).map((e) => <a key={e} href={`mailto:${e}`} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800 hover:underline"><Mail size={12} /> {e}</a>)}
+                    {phonesIn(job.description as string).map((ph) => <a key={ph} href={`tel:${ph.replace(/\s/g, "")}`} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700 hover:underline"><Phone size={12} /> {ph}</a>)}
+                  </div>
+                )}
                 {Array.isArray(job.skills) && job.skills.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">{job.skills.slice(0, 6).map((s: string) => <span key={s} className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">{s}</span>)}</div>
                 )}
@@ -310,7 +327,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             {page < pages ? <Link href={pageHref(page + 1)} className="font-semibold text-indigo-600">Next →</Link> : <span />}
           </nav>
         )}
-        {!isTeam && type === "regular" && <SelectBar scope={scope} role={q} from={here} />}
+        {!isTeam && <SelectBar scope={scope} role={q} from={here} mode={type === "hot" ? "email" : "apply"} />}
       </div>
     </main>
   );

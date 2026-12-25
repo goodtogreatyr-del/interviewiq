@@ -1,3 +1,4 @@
+import { postExperience } from "./contacts";
 // Turns raw Apify rows into clean job rows. Code-first, no LLM: tolerant key lookup per field,
 // optional per-source overrides (field_map), and strict rules about what is rejected.
 // A row without title, company, city or link is dropped (never shown half-empty to students).
@@ -37,7 +38,7 @@ const KEYS = {
   salary: ["salary", "salaryText", "salaryRange", "compensation", "salaryInfo", "salaryDetail", "salary_range", "ctc"],
   salaryMin: ["salaryMinLpa", "minSalary", "salaryMin", "minimumSalary", "salary.min", "salary.minValue"],
   salaryMax: ["salaryMaxLpa", "maxSalary", "salaryMax", "maximumSalary", "salary.max", "salary.maxValue"],
-  posted: ["postedDate", "postedAt", "posted", "datePosted", "createdDate", "publishedAt", "postedOn", "date", "createdAt", "listedAt", "footerPlaceholderLabel", "postedTime", "postedAgo", "posted_at.date"],
+  posted: ["postedDate", "postedAt.timestamp", "postedAt.date", "postedAt", "posted", "datePosted", "createdDate", "publishedAt", "postedOn", "date", "createdAt", "listedAt", "footerPlaceholderLabel", "postedTime", "postedAgo", "posted_at.date"],
   skills: ["tagsAndSkills", "skills", "keySkills", "tags", "requiredSkills", "skillsRequired", "keySkills.other", "keySkills.preferred", "mandatorySkills"],
   workMode: ["wfhLabel", "workplaceTypes", "workMode", "workplaceType", "remoteType", "jobType", "employmentType", "wfhType"]
 } as const;
@@ -330,10 +331,7 @@ export function mapRow(row: Record<string, unknown>, ctx: MapContext): MapResult
     const b = Number(flatText(expMaxRaw));
     exp = { min: Number.isFinite(a) && expMinRaw !== undefined ? a : null, max: Number.isFinite(b) && expMaxRaw !== undefined ? b : null };
   } else {
-    const expText = ctx.kind === "linkedin_posts"
-      ? ((description ?? "").match(/\d+\s*(?:-|–|to)\s*\d+\s*(?:years|yrs|yr)|\d+\+?\s*(?:years|yrs)/i)?.[0] ?? "")
-      : flatText(pick(row, "experience", fieldMap));
-    exp = parseExperience(expText);
+    exp = ctx.kind === "linkedin_posts" ? postExperience(description) : parseExperience(flatText(pick(row, "experience", fieldMap)));
   }
   if (ctx.kind === "linkedin" && exp.min === null && exp.max === null) exp = experienceFromText(description ?? "");
 

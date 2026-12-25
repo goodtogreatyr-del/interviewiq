@@ -11,7 +11,7 @@ type Source = {
 type SavedSearch = { search_key: string; role: string; city: string; times_requested: number; last_requested_at: string };
 type Settings = {
   college_id: string; student_visible: boolean; ingest_secret: string; max_age_days: number;
-  max_parallel_runs: number; search_student_daily: number; search_college_daily: number; resume_ai_daily: number;
+  max_parallel_runs: number; search_student_daily: number; search_college_daily: number; resume_ai_daily: number; hot_max_posts: number; hot_cache_hours: number; hot_daily_cap: number; hot_student_daily: number; email_apply_daily: number;
 };
 type Run = {
   id: string; kind: string; keyword: string | null; trigger: string; status: string; items_fetched: number;
@@ -198,6 +198,11 @@ function SettingsTab({ settings, sources, canEdit, onSaved, setMsg }: {
   const [all, setAll] = useState(String(settings.search_college_daily));
   const [rewrites, setRewrites] = useState(String(settings.resume_ai_daily ?? 8));
   const [maxAge, setMaxAge] = useState(String(settings.max_age_days));
+  const [hotPosts, setHotPosts] = useState(String(settings.hot_max_posts ?? 25));
+  const [hotHours, setHotHours] = useState(String(settings.hot_cache_hours ?? 24));
+  const [hotAll, setHotAll] = useState(String(settings.hot_daily_cap ?? 15));
+  const [hotMine, setHotMine] = useState(String(settings.hot_student_daily ?? 4));
+  const [mails, setMails] = useState(String(settings.email_apply_daily ?? 20));
   const [parallel, setParallel] = useState(String(settings.max_parallel_runs));
   const [saving, setSaving] = useState(false);
   const one = searchCost(sources);
@@ -207,7 +212,7 @@ function SettingsTab({ settings, sources, canEdit, onSaved, setMsg }: {
     setSaving(true);
     const { error } = await supabase.from("job_settings").update({
       student_visible: visible, search_student_daily: whole(mine, 0, 50, 5), search_college_daily: whole(all, 0, 500, 30), resume_ai_daily: whole(rewrites, 0, 50, 8),
-      max_age_days: whole(maxAge, 1, 90, 14), max_parallel_runs: whole(parallel, 1, 20, 4), updated_at: new Date().toISOString(),
+      max_age_days: whole(maxAge, 1, 90, 14), max_parallel_runs: whole(parallel, 1, 20, 4), hot_max_posts: whole(hotPosts, 5, 100, 25), hot_cache_hours: whole(hotHours, 1, 168, 24), hot_daily_cap: whole(hotAll, 0, 200, 15), hot_student_daily: whole(hotMine, 0, 50, 4), email_apply_daily: whole(mails, 0, 100, 20), updated_at: new Date().toISOString(),
     }).eq("college_id", settings.college_id);
     setSaving(false);
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: "Settings saved." });
@@ -237,6 +242,22 @@ function SettingsTab({ settings, sources, canEdit, onSaved, setMsg }: {
           <li>One new job search costs <b>at most about ${one.toFixed(2)}</b> from Apify, so a full day costs <b>at most about ${(one * whole(all, 0, 500, 30)).toFixed(2)}</b>.</li>
           <li>One AI resume rewrite (a new resume, a copy for another role, or tailoring for one job) costs <b>about $0.05</b> from OpenAI.</li>
         </ul>
+      </section>
+
+      <section className={card}>
+        <h3 className="font-bold text-slate-900">Hot posts (LinkedIn hiring posts)</h3>
+        <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">A search done within the reuse time opens at once and costs nothing. An older search fetches only the posts that are new since the last fetch.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className={field}>Posts in one fetch<input type="number" min={5} max={100} value={hotPosts} disabled={!canEdit} onChange={(e) => setHotPosts(e.target.value)} className={`${inputCls} mt-1`} /></label>
+          <label className={field}>Reuse a search for (hours)<input type="number" min={1} max={168} value={hotHours} disabled={!canEdit} onChange={(e) => setHotHours(e.target.value)} className={`${inputCls} mt-1`} /></label>
+          <label className={field}>Fresh fetches for the college in a day<input type="number" min={0} max={200} value={hotAll} disabled={!canEdit} onChange={(e) => setHotAll(e.target.value)} className={`${inputCls} mt-1`} /></label>
+          <label className={field}>Fresh fetches for each student in a day<input type="number" min={0} max={50} value={hotMine} disabled={!canEdit} onChange={(e) => setHotMine(e.target.value)} className={`${inputCls} mt-1`} /></label>
+        </div>
+        <ul className="mt-3 space-y-1 text-sm text-slate-700">
+          <li>One fetch costs <b>at most about ${(whole(hotPosts, 5, 100, 25) * 0.002).toFixed(2)}</b> (about $0.002 a post), so a full day costs <b>at most about ${(whole(hotPosts, 5, 100, 25) * 0.002 * whole(hotAll, 0, 200, 15)).toFixed(2)}</b>.</li>
+          <li>About 4 in 10 posts are dropped after the fetch: job seekers, other roles and jobs outside India.</li>
+        </ul>
+        <label className={`${field} mt-4 block max-w-xs`}>Emails each student can send in 24 hours (Apply by email)<input type="number" min={0} max={100} value={mails} disabled={!canEdit} onChange={(e) => setMails(e.target.value)} className={`${inputCls} mt-1`} /></label>
       </section>
 
       <section className={card}>

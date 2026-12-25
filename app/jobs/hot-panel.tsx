@@ -14,16 +14,20 @@ const ago = (iso: string | null) => {
   return m < 2 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 
-export default function HotPanel({ chips, activeHk, activeHq, cityText, cityError, activeLabel, fetchedAt, leader }: {
-  chips: HotChip[]; activeHk: string | null; activeHq: string | null; cityText: string; cityError: string | null; activeLabel: string | null; fetchedAt: string | null; leader: boolean;
+export type HotSuggestion = { label: string; count: number; fetchedAt: string | null; hk: string | null };
+
+// One form for the Hot tab. A domain chip or a typed role, skill or company, plus the city, become the LinkedIn search.
+// Experience is read from each post afterwards, because LinkedIn post search has no experience filter.
+export default function HotPanel({ chips, activeHk, activeHq, cityText, cityError, activeLabel, fetchedAt, leader, expText, suggestions }: {
+  chips: HotChip[]; activeHk: string | null; activeHq: string | null; cityText: string; cityError: string | null; activeLabel: string | null; fetchedAt: string | null; leader: boolean; expText: string; suggestions: HotSuggestion[];
 }) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("idle");
   const [note, setNote] = useState<string | null>(null);
-  const [pickHk, setPickHk] = useState<string | null>(activeHk);
+  const [pickHk, setPickHk] = useState<string | null>(activeHq ? null : activeHk);
   const [custom, setCustom] = useState(activeHq ?? "");
-  const [other, setOther] = useState(Boolean(activeHq));
   const [cityBox, setCityBox] = useState(cityText);
+  const [expBox, setExpBox] = useState(expText);
   const [warm, setWarm] = useState<string | null>(null);
   const token = useRef(0);
 
@@ -43,18 +47,18 @@ export default function HotPanel({ chips, activeHk, activeHq, cityText, cityErro
     return "failed";
   }, [post]);
 
-  // Nothing is fetched when a domain is only picked. The Search button shows the saved posts at once, and
-  // the server then decides whether they are fresh enough (nothing new fetched) or a new LinkedIn fetch is needed.
-  async function runSearch() {
-    const typed = custom.trim();
-    const usingOther = other && typed.length >= 2;
-    if (!usingOther && !pickHk) { setPhase("error"); setNote("Pick a domain first, then press Search."); return; }
+  // The saved posts show at once. The server then decides: searched recently -> nothing is fetched; searched before ->
+  // only posts newer than the last fetch are fetched; never searched -> the last week is fetched.
+  async function runSearch(choice?: { hk?: string }) {
+    const typed = choice ? "" : custom.trim();
+    const hk = choice?.hk ?? pickHk;
+    if (typed.length < 2 && !hk) { setPhase("error"); setNote("Pick a domain or type a role, skill or company."); return; }
     const mine = ++token.current;
     const isCurrent = () => token.current === mine;
-    const cityPart = cityBox.trim() ? `&city=${encodeURIComponent(cityBox.trim())}` : "";
-    router.push(`/jobs?type=hot${usingOther ? `&hq=${encodeURIComponent(typed)}` : `&hk=${pickHk}`}${cityPart}`);
+    const qs = new URLSearchParams({ type: "hot", ...(typed.length >= 2 ? { hq: typed } : { hk: hk! }), ...(cityBox.trim() && { city: cityBox.trim() }), ...(expBox !== "" && { exp: expBox }) });
+    router.push(`/jobs?${qs.toString()}`);
     setPhase("checking"); setNote(null);
-    const { ok, data } = await post(usingOther ? { hq: typed } : { hk: pickHk });
+    const { ok, data } = await post({ ...(typed.length >= 2 ? { hq: typed } : { hk }), city: cityBox.trim() });
     if (!isCurrent()) return;
     if (!ok) { setPhase("error"); setNote(String(data.error ?? "Something went wrong.")); return; }
     if (data.reusedFrom && data.reusedFrom !== data.label) setNote(`Covered by the saved “${data.reusedFrom}” posts.`);
@@ -108,28 +112,37 @@ export default function HotPanel({ chips, activeHk, activeHq, cityText, cityErro
   })();
   const tone: Record<string, string> = { slate: "border-slate-200 bg-slate-50 text-slate-700", orange: "border-orange-200 bg-orange-50 text-orange-800", emerald: "border-emerald-200 bg-emerald-50 text-emerald-800", amber: "border-amber-200 bg-amber-50 text-amber-900", red: "border-red-200 bg-red-50 text-red-700" };
 
+  const keep = `${cityText ? `&city=${encodeURIComponent(cityText)}` : ""}${expText ? `&exp=${expText}` : ""}`;
+  const field = "rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500";
   return (
     <section className="mt-4 rounded-2xl border border-orange-200 bg-white p-4 shadow-soft">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><Flame size={16} className="text-orange-500" /> Which domain are you looking for a job in?</div>
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><Flame size={16} className="text-orange-500" /> Find hiring posts on LinkedIn</div>
         {leader && <button onClick={() => void warmAll()} disabled={warm !== null && !warm.startsWith("Done")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-60"><RefreshCw size={12} /> {warm ?? "Refresh all fields"}</button>}
       </div>
-      <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-        <Link href={`/jobs?type=hot${cityText ? `&city=${encodeURIComponent(cityText)}` : ""}`} className={`rounded-full border px-3 py-1.5 ${!activeHk && !activeHq ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-600"}`}>All hot posts</Link>
-        {chips.map((c) => (
-          <button type="button" key={c.key} onClick={() => { setPickHk(c.key); setOther(false); }} className={`rounded-full border px-3 py-1.5 ${!other && pickHk === c.key ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-700 hover:border-orange-300"}`}>
-            {c.label}{c.count > 0 && <span className={`ml-1 ${!other && pickHk === c.key ? "opacity-80" : "text-slate-400"}`}>{c.count}</span>}
+      <p className="mt-2 text-xs font-semibold text-slate-600">Pick a domain</p>
+      <div className="mt-1.5 flex flex-wrap gap-2 text-xs font-semibold">
+        <Link href={`/jobs?type=hot${keep}`} className={`rounded-full border px-3 py-1.5 ${!activeHk && !activeHq ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-600"}`}>All hot posts</Link>
+        {chips.map((c) => { const on = !custom.trim() && pickHk === c.key; return (
+          <button type="button" key={c.key} aria-pressed={on} onClick={() => { setPickHk(c.key); setCustom(""); void runSearch({ hk: c.key }); }} className={`rounded-full border px-3 py-1.5 ${on ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-700 hover:border-orange-300"}`}>
+            {c.label}{c.count > 0 && <span className={`ml-1 ${on ? "opacity-80" : "text-slate-400"}`}>{c.count}</span>}
             {c.state === "fresh" && <span title="Saved recently" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 align-middle" />}
-          </button>))}
-        <button type="button" onClick={() => setOther((v) => !v)} className={`rounded-full border px-3 py-1.5 ${other ? "border-orange-500 bg-orange-500 text-white" : "border-dashed border-slate-400 text-slate-700"}`}>Other…</button>
+          </button>); })}
       </div>
-      <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_16rem_auto]" onSubmit={(e) => { e.preventDefault(); void runSearch(); }}>
-        {other ? <input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={40} placeholder="Type another domain, e.g. customer success" className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" /> : <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">{pickHk ? <>Domain: <b>{chips.find((c) => c.key === pickHk)?.label}</b></> : "Step 1: pick a domain above"}</div>}
-        <input value={cityBox} onChange={(e) => setCityBox(e.target.value)} maxLength={30} placeholder="City in India (optional)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" />
-        <button disabled={phase === "checking" || phase === "running"} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-5 py-2 text-sm font-semibold text-white disabled:opacity-60"><Search size={14} /> Search</button>
+      <form className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_10rem_auto]" onSubmit={(e) => { e.preventDefault(); void runSearch(); }}>
+        <label className="text-xs font-semibold text-slate-600">Or type a role, skill or company<input value={custom} onChange={(e) => { setCustom(e.target.value); if (e.target.value.trim()) setPickHk(null); }} maxLength={40} placeholder="e.g. inside sales, Power BI, HDFC" className={`${field} mt-1 block w-full`} /></label>
+        <label className="text-xs font-semibold text-slate-600">City (optional)<input value={cityBox} onChange={(e) => setCityBox(e.target.value)} maxLength={30} placeholder="e.g. Pune" className={`${field} mt-1 block w-full`} /></label>
+        <label className="text-xs font-semibold text-slate-600">Your experience<select value={expBox} onChange={(e) => setExpBox(e.target.value)} className={`${field} mt-1 block w-full bg-white`}><option value="">Any</option><option value="0">Fresher</option>{[1, 2, 3, 4, 5, 7, 10].map((n) => <option key={n} value={n}>{n} {n === 1 ? "year" : "years"}</option>)}</select></label>
+        <button disabled={phase === "checking" || phase === "running"} className="inline-flex items-center justify-center gap-1.5 self-end rounded-xl bg-orange-500 px-5 py-2 text-sm font-semibold text-white disabled:opacity-60"><Search size={14} /> Search</button>
       </form>
-      <p className="mt-2 text-[11px] font-medium text-slate-500">Jobs are from India only. {cityText && !cityError ? <>Posts that name <b>{cityText}</b> come first, then India posts that name no city.</> : "Most hiring posts do not name a city, so those show as “city not mentioned”. A city only sorts and narrows the saved posts, it does not start a new search."}</p>
+      <p className="mt-2 text-[11px] leading-5 text-slate-500">The domain or the role, and the city, go into the LinkedIn search. Experience is read from each post, because LinkedIn has no experience filter. A search done recently opens at once; an older one fetches only the posts that are new since then. Jobs in India only; posts that name no city show as “city not mentioned”.</p>
       {cityError && <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{cityError}</div>}
+      {suggestions.length > 0 && (
+        <div className="mt-3 rounded-xl bg-slate-50 p-3">
+          <p className="text-xs font-semibold text-slate-700">Already searched by students. Opens at once, no new search:</p>
+          <div className="mt-2 flex flex-wrap gap-2">{suggestions.map((x) => <Link key={x.label} href={`/jobs?type=hot&${x.hk ? `hk=${x.hk}` : `hq=${encodeURIComponent(x.label)}`}${keep}`} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-orange-400">{x.label} <span className="text-slate-400">{x.count} · {ago(x.fetchedAt)}</span></Link>)}</div>
+        </div>
+      )}
       {banner && (
         <div className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${tone[banner.tone]}`}>
           {"spin" in banner && banner.spin && <Loader2 size={14} className="mt-0.5 shrink-0 animate-spin" />}

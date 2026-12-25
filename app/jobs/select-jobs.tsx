@@ -33,7 +33,8 @@ export function SelectPage({ jobs, scope, page, pages }: { jobs: Picked[]; scope
   );
 }
 
-export function SelectBar({ scope, role, from }: { scope: string; role: string; from: string }) {
+// mode "email": hot posts with an email address in them, sent from the student's own Gmail
+export function SelectBar({ scope, role, from, mode = "apply" }: { scope: string; role: string; from: string; mode?: "apply" | "email" }) {
   const picked = usePicked(scope);
   if (!picked.length) return null;
   const count = new Map<string, number>();
@@ -41,9 +42,9 @@ export function SelectBar({ scope, role, from }: { scope: string; role: string; 
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-8px_24px_rgba(16,24,40,0.08)]" role="region" aria-label="Selected jobs">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="mr-auto text-sm text-slate-600"><b className="text-slate-900">{picked.length} {picked.length === 1 ? "job" : "jobs"} selected</b><span className="block text-xs">{[...count].map(([p, n]) => `${PORTAL_NAMES[p] ?? p} ${n}`).join(" · ")}{picked.length >= MAX_SELECTED && " · that is the most at one time"}</span></p>
+        <p className="mr-auto text-sm text-slate-600"><b className="text-slate-900">{picked.length} {picked.length === 1 ? "job" : "jobs"} selected</b><span className="block text-xs">{mode === "email" ? "Posts with an email address" : [...count].map(([p, n]) => `${PORTAL_NAMES[p] ?? p} ${n}`).join(" · ")}{picked.length >= MAX_SELECTED && " · that is the most at one time"}</span></p>
         <button type="button" onClick={clearPicked} className="rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100">Clear</button>
-        <Link href={applyHref([...picked].sort((a, b) => a.portal.localeCompare(b.portal)).map((p) => p.id), role, from)} onClick={() => window.setTimeout(clearPicked, 1500)} className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">Apply to selected jobs</Link>
+        {mode === "email" ? <Link href={`/jobs/email-apply?${new URLSearchParams({ ids: picked.map((p) => p.id).join(","), from }).toString()}`} onClick={() => window.setTimeout(clearPicked, 1500)} className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">Apply by email</Link> : <Link href={applyHref([...picked].sort((a, b) => a.portal.localeCompare(b.portal)).map((p) => p.id), role, from)} onClick={() => window.setTimeout(clearPicked, 1500)} className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">Apply to selected jobs</Link>}
       </div>
     </div>
   );

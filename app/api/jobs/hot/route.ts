@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { apifyConfigured, getItems, getRun, startRun } from "@/lib/jobs/apify";
 import { mapRow, type CleanJob } from "@/lib/jobs/mappers";
-import { presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
+import { parseCity, presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -22,20 +22,24 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Sign in first" }, { status: 401 });
-  const body = (await request.json().catch(() => ({}))) as { hk?: string; hq?: string; runId?: string };
+  const body = (await request.json().catch(() => ({}))) as { hk?: string; hq?: string; city?: string; runId?: string };
 
   try {
     if (body.runId) return NextResponse.json(await check(supabase, body.runId));
 
+    // the city goes into the LinkedIn query itself, as its own saved search ("Sales · Pune")
+    const parsed = parseCity(body.city ?? "");
+    if (parsed && "error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+    const city = parsed ?? null;
     let resolved: Resolved | null = null;
-    if (body.hk) {
-      const preset = presetByKey(String(body.hk));
-      if (preset) resolved = resolvePreset(preset);
-    } else if (body.hq) {
+    if (body.hq) {
       const { data: existing } = await supabase.from("hot_searches").select("query_key, label");
-      const r = resolveCustom(String(body.hq), (existing ?? []) as Array<{ query_key: string; label: string }>);
+      const r = resolveCustom(String(body.hq), (existing ?? []) as Array<{ query_key: string; label: string }>, city);
       if ("error" in r) return NextResponse.json({ error: r.error }, { status: 400 });
       resolved = r;
+    } else if (body.hk) {
+      const preset = presetByKey(String(body.hk));
+      if (preset) resolved = resolvePreset(preset, city);
     }
     if (!resolved) return NextResponse.json({ error: "Pick a field or type a keyword." }, { status: 400 });
 
