@@ -5,6 +5,8 @@ export type Education = { degree: string; institute: string; year: string; score
 export type Work = { title: string; org: string; dates: string; points: string };
 export type ResumeContent = {
   name: string; email: string; phone: string; city: string; linkedin: string;
+  headline: string; // the target job title and 2 or 3 proven skills, under the name: the first thing an ATS and a recruiter read
+  coursework: string; // PGDM subjects the student studied, comma separated
   summary: string; education: Education[]; experience: Work[]; projects: Work[];
   skills: string; certifications: string; achievements: string;
 };
@@ -20,6 +22,7 @@ export function toContent(raw: unknown): ResumeContent {
   const v = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return {
     name: text(v.name, 80), email: text(v.email, 120), phone: text(v.phone, 25), city: text(v.city, 60), linkedin: text(v.linkedin, 160),
+    headline: text(v.headline, 120), coursework: text(v.coursework, 500),
     summary: text(v.summary, 700),
     education: list(v.education, 6, (x) => ({ degree: text(x.degree, 120), institute: text(x.institute, 160), year: text(x.year, 30), score: text(x.score, 40) })),
     experience: list(v.experience, 6, work), projects: list(v.projects, 6, work),
@@ -30,12 +33,16 @@ export function toContent(raw: unknown): ResumeContent {
 const rows = (v: string) => v.split("\n").map((s) => s.replace(/^[\s•*–-]+/, "").trim()).filter(Boolean);
 export const skillList = (v: string) => v.split(/[,\n;]/).map((s) => s.trim()).filter(Boolean).filter((s, i, all) => all.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i);
 
-export type Line = { kind: "name" | "contact" | "heading" | "title" | "text" | "bullet"; text: string; right?: string };
+export type Line = { kind: "name" | "headline" | "contact" | "heading" | "title" | "text" | "bullet"; text: string; right?: string };
+
+// A fresher has no job yet, or only internships: education then comes before experience.
+export const isFresher = (c: ResumeContent) => !c.experience.some((w) => (w.title.trim() || w.org.trim()) && !/\b(intern|internship|trainee|apprentice|summer|sip|live project)\b/i.test(`${w.title} ${w.org}`));
 
 // Section names are the ordinary ones that resume-reading software looks for.
 export function linesOf(c: ResumeContent): Line[] {
   const out: Line[] = [];
   out.push({ kind: "name", text: c.name.trim() || "Your name" });
+  if (c.headline.trim()) out.push({ kind: "headline", text: c.headline.trim() });
   const contact = [c.phone, c.email, c.city, c.linkedin.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "")].map((s) => s.trim()).filter(Boolean).join(" | ");
   if (contact) out.push({ kind: "contact", text: contact });
   const section = (heading: string, body: Line[]) => { if (body.length) out.push({ kind: "heading", text: heading }, ...body); };
@@ -44,35 +51,58 @@ export function linesOf(c: ResumeContent): Line[] {
     ...rows(w.points).map((t): Line => ({ kind: "bullet", text: t })),
   ]);
   section("SUMMARY", c.summary.trim() ? [{ kind: "text", text: c.summary.trim() }] : []);
-  section("EDUCATION", c.education.filter((e) => e.degree.trim() || e.institute.trim()).flatMap((e): Line[] => {
+  // skills right under the summary, so a recruiter sees them in the first seconds
+  section("CORE SKILLS", skillList(c.skills).length ? [{ kind: "text", text: skillList(c.skills).join(", ") }] : []);
+  const subjects = skillList(c.coursework);
+  const education = () => section("EDUCATION", [...c.education.filter((e) => e.degree.trim() || e.institute.trim()).flatMap((e): Line[] => {
     const under = [e.institute.trim(), e.score.trim()].filter(Boolean).join(", ");
     return [{ kind: "title", text: e.degree.trim() || e.institute.trim(), right: e.year.trim() || undefined }, ...(e.degree.trim() && under ? [{ kind: "text", text: under } as Line] : [])];
-  }));
+  }), ...(subjects.length ? [{ kind: "text", text: `Relevant coursework: ${subjects.join(", ")}` } as Line] : [])]);
+  if (isFresher(c)) education();
   section("EXPERIENCE", works(c.experience));
+  if (!isFresher(c)) education();
   section("PROJECTS", works(c.projects));
-  section("SKILLS", skillList(c.skills).length ? [{ kind: "text", text: skillList(c.skills).join(", ") }] : []);
   section("CERTIFICATIONS", rows(c.certifications).map((t) => ({ kind: "bullet", text: t })));
   section("ACHIEVEMENTS", rows(c.achievements).map((t) => ({ kind: "bullet", text: t })));
   return out;
 }
 
 export type Check = { ok: boolean; text: string; step: number };
+const MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+const DATE = new RegExp(`^${MONTH} \\d{4}( ?[-–] ?(${MONTH} \\d{4}|present))?$`, "i");
 // Short, honest checks. They say what is missing; they are not a score and promise nothing.
-export function checksOf(c: ResumeContent, targetRole: string): Check[] {
+// pages: how long the PDF is, when the caller knows it.
+export function checksOf(c: ResumeContent, targetRole: string, pages?: number): Check[] {
   const all = JSON.stringify(c).toLowerCase();
   const points = [...c.experience, ...c.projects].flatMap((w) => rows(w.points));
-  const words = targetRole.toLowerCase().split(/[^a-z0-9+#]+/).filter((w) => w.length > 2);
+  const words = targetRole.toLowerCase().split(/[^a-z0-9+#]+/).filter((w) => w.length > 2 && !["and", "the", "for"].includes(w));
+  const has = (s: string) => words.length > 0 && words.every((w) => s.toLowerCase().includes(w.startsWith("exec") ? "exec" : w));
+  const dates = [...c.experience, ...c.projects].map((w) => w.dates.trim()).filter(Boolean);
+  const fresher = isFresher(c);
   return [
     { step: 0, ok: Boolean(c.name.trim() && /^\S+@\S+\.\S+$/.test(c.email.trim()) && c.phone.replace(/\D/g, "").length >= 10), text: "Name, email and a 10-digit phone number are filled in" },
+    { step: 0, ok: has(c.headline), text: `Headline under your name shows the job title: ${targetRole}` },
     { step: 0, ok: c.summary.trim().length >= 60, text: "Summary has at least one full sentence" },
     { step: 0, ok: words.length > 0 && words.some((w) => c.summary.toLowerCase().includes(w)), text: `Summary mentions the role: ${targetRole}` },
     { step: 1, ok: c.education.some((e) => e.degree.trim() && e.institute.trim() && e.year.trim()), text: "Education has degree, institute and year" },
+    ...(fresher ? [{ step: 1, ok: skillList(c.coursework).length >= 3, text: "At least 3 subjects you studied that matter for this role (Relevant coursework)" }] : []),
     { step: 2, ok: points.length >= 3, text: "At least 3 points of work, internship or project detail" },
     { step: 2, ok: points.some((p) => /\d/.test(p)), text: "At least one point has a number (size, %, time or money)" },
-    { step: 3, ok: skillList(c.skills).length >= 5, text: "At least 5 skills" },
+    { step: 2, ok: dates.every((d) => DATE.test(d)), text: "Dates are all written the same way, such as May 2026 - Jul 2026" },
+    { step: 3, ok: skillList(c.skills).length >= 6, text: "At least 6 skills" },
     { step: 0, ok: !/[\u0900-\u0DFF]/.test(all), text: "Written in English letters, which resume software can read" },
+    ...(pages === undefined ? [] : [{ step: 2, ok: fresher ? pages === 1 : pages <= 2, text: fresher ? (pages === 1 ? "Fits on one page" : `${pages} pages long. A fresher's resume should fit on one page: shorten the points.`) : (pages <= 2 ? `${pages} ${pages === 1 ? "page" : "pages"} long` : `${pages} pages long. Keep it to two pages.`) }]),
   ];
 }
+
+// "Walk-in || Sales Executive || Globiva || Gurugram" -> "Sales Executive"
+export function cleanJobTitle(title: string): string {
+  const parts = title.replace(/\(.*?\)|\[.*?\]/g, " ").split(/\s*(?:\|\||\||\s-\s|:)\s*/).map((s) => s.trim()).filter(Boolean);
+  const good = parts.find((p) => !/^(walk.?in|urgent|hiring|immediate|wfh|work from home|opening|job|vacancy|we are hiring)\b/i.test(p) && /[a-z]{3}/i.test(p)) ?? parts[0] ?? title;
+  return titleRole(good.replace(/\b(urgent(ly)?|hiring|required|walk.?in)\b/gi, " "));
+}
+// The name of a resume made for one job, so it is found again for that job.
+export const jobResumeName = (job: { title: string; company: string }) => `${cleanJobTitle(job.title)} - ${job.company.trim()}`.replace(/\s+/g, " ").slice(0, 60).trim();
 
 export function fileName(c: ResumeContent, targetRole: string): string {
   const clean = (s: string) => s.normalize("NFKD").replace(/[^A-Za-z0-9 ]/g, " ").trim().replace(/\s+/g, "_");

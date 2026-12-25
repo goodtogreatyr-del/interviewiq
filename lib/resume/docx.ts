@@ -6,8 +6,8 @@ const clean = (s: string) => escapeXml(s.replace(/[\u0000-\u0008\u000b\u000c\u00
 const run = (text: string, bold: boolean, size: number) => `<w:r><w:rPr>${bold ? "<w:b/>" : ""}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr><w:t xml:space="preserve">${clean(text)}</w:t></w:r>`;
 
 function paragraph(l: Line): string {
-  const size = l.kind === "name" ? 36 : l.kind === "heading" ? 22 : 21;
-  const bold = l.kind === "name" || l.kind === "heading" || l.kind === "title";
+  const size = l.kind === "name" ? 36 : l.kind === "heading" || l.kind === "headline" ? 22 : 21;
+  const bold = l.kind === "name" || l.kind === "heading" || l.kind === "title" || l.kind === "headline";
   const props = l.kind === "heading"
     ? `<w:pStyle w:val="Heading1"/>`
     : l.kind === "bullet"

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, Plus, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { checksOf, EMPTY_EDUCATION, EMPTY_WORK, fileName, linesOf, skillList, type ResumeContent, type Work } from "@/lib/resume/content";
+import { checksOf, EMPTY_EDUCATION, EMPTY_WORK, fileName, isFresher, linesOf, skillList, type ResumeContent, type Work } from "@/lib/resume/content";
+import { subjectsFor } from "@/lib/resume/coursework";
 import { buildResumePdf } from "@/lib/resume/pdf";
 import { knownIn } from "@/lib/resume/truth";
 
@@ -60,8 +61,11 @@ export default function ResumeEditor({ id, role, keywords, initial, back }: { id
   const go = (n: number) => { setStep(n); void save(); window.scrollTo({ top: 0, behavior: "smooth" }); };
   async function download(format: "pdf" | "docx") { if (await save()) window.location.assign(`/api/resumes/${id}?format=${format}`); }
 
-  const checks = useMemo(() => checksOf(c, role), [c, role]);
   const pages = useMemo(() => buildResumePdf(c, role).pages, [c, role]);
+  const checks = useMemo(() => checksOf(c, role, pages), [c, role, pages]);
+  const subjects = useMemo(() => subjectsFor(role), [role]);
+  // headline: the job title, then up to 3 of the role's keywords that the resume already shows
+  const suggested = [role, ...keywords.words.filter((w) => knownIn(w, `${c.skills} ${c.coursework}`)).slice(0, 3)].join(" | ");
   const whole = useMemo(() => linesOf(c).map((l) => l.text).join("\n"), [c]);
   const present = keywords.words.filter((w) => knownIn(w, whole));
   const absent = keywords.words.filter((w) => !present.includes(w));
@@ -96,20 +100,25 @@ export default function ResumeEditor({ id, role, keywords, initial, back }: { id
           {step === 0 && <div className="grid gap-4 sm:grid-cols-2">
             {field("name", "Full name", "", 80)}{field("phone", "Phone", "98765 43210", 25, "tel")}{field("email", "Email", "", 120, "email")}{field("city", "City", "New Delhi", 60)}
             <div className="sm:col-span-2">{field("linkedin", "LinkedIn link (optional)", "linkedin.com/in/yourname", 160)}</div>
-            <label className={`${label} sm:col-span-2`}>Summary<textarea value={c.summary} maxLength={700} rows={4} placeholder={`MBA student looking for a ${role} role. Say what you know well and one thing you have done.`} onChange={(e) => set("summary", e.target.value)} className={input} /><span className={hint}>Two or three sentences. Use the words “{role}” once. This is the main part to change for each role.</span></label>
+            <label className={`${label} sm:col-span-2`}>Headline<input value={c.headline} maxLength={120} placeholder={suggested} onChange={(e) => set("headline", e.target.value)} className={input} /><span className={hint}>The job title you want, then 2 or 3 skills you really have. Resume software and recruiters read this line first. {c.headline.trim() !== suggested && <button type="button" onClick={() => set("headline", suggested)} className="font-semibold text-indigo-700 underline">Use: {suggested}</button>}</span></label>
+            <label className={`${label} sm:col-span-2`}>Summary<textarea value={c.summary} maxLength={700} rows={4} placeholder={`PGDM (Marketing) student seeking a ${role} role, with coursework in ... and a summer internship in ...`} onChange={(e) => set("summary", e.target.value)} className={input} /><span className={hint}>Two or three sentences. Use the words “{role}” once. This is the main part to change for each role.</span></label>
           </div>}
 
           {step === 1 && <div className="space-y-4">
-            <p className="text-sm text-slate-600">Latest first: MBA, then graduation, then Class 12.</p>
+            <p className="text-sm text-slate-600">Latest first: PGDM, then graduation, then Class 12.</p>
             {c.education.map((e, i) => <fieldset key={i} className="rounded-xl border border-slate-200 p-4"><legend className="sr-only">Education {i + 1}</legend>
               <div className="mb-2 flex items-center justify-between"><b className="text-sm text-slate-900">Education {i + 1}</b><button type="button" onClick={() => drop("education", i)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700"><Trash2 size={13} /> Remove</button></div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className={label}>Degree<input value={e.degree} maxLength={120} placeholder="MBA (Marketing)" onChange={(x) => patch("education", i, { degree: x.target.value })} className={input} /></label>
+                <label className={label}>Degree<input value={e.degree} maxLength={120} placeholder="PGDM (Marketing)" onChange={(x) => patch("education", i, { degree: x.target.value })} className={input} /></label>
                 <label className={label}>College or school<input value={e.institute} maxLength={160} onChange={(x) => patch("education", i, { institute: x.target.value })} className={input} /></label>
                 <label className={label}>Year<input value={e.year} maxLength={30} placeholder="2025 - 2027" onChange={(x) => patch("education", i, { year: x.target.value })} className={input} /></label>
                 <label className={label}>Marks (optional)<input value={e.score} maxLength={40} placeholder="7.8 CGPA or 72%" onChange={(x) => patch("education", i, { score: x.target.value })} className={input} /></label>
               </div></fieldset>)}
             {c.education.length < 6 && <button type="button" onClick={() => setC((v) => ({ ...v, education: [...v.education, { ...EMPTY_EDUCATION }] }))} className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-400 px-4 py-2.5 text-sm font-semibold text-slate-700"><Plus size={15} /> Add education</button>}
+            <div className="rounded-xl border border-slate-200 p-4">
+              <label className={label}>Relevant coursework{isFresher(c) ? "" : " (optional)"}<textarea value={c.coursework} maxLength={500} rows={2} placeholder="Sales and Distribution Management, Consumer Behaviour, Marketing Research" onChange={(e) => set("coursework", e.target.value)} className={input} /><span className={hint}>PGDM subjects you studied that matter for {role}, with a comma between them. Pick 4 to 8. They show what you know when you have little work experience.</span></label>
+              <div className="mt-2 flex flex-wrap gap-2">{subjects.filter((x) => !skillList(c.coursework).some((y) => y.toLowerCase() === x.toLowerCase())).slice(0, 14).map((x) => <button key={x} type="button" onClick={() => set("coursework", [...skillList(c.coursework), x].join(", ").slice(0, 500))} className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:border-indigo-600"><Plus size={12} /> {x}</button>)}</div>
+            </div>
           </div>}
 
           {step === 2 && <div className="space-y-8">
@@ -127,7 +136,7 @@ export default function ResumeEditor({ id, role, keywords, initial, back }: { id
           {step === 4 && <div>
             <ul className="space-y-2">{checks.map((x) => <li key={x.text} className="flex items-start gap-2 text-sm text-slate-700">{x.ok ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" /> : <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600" />}<span>{x.text}{!x.ok && <button type="button" onClick={() => go(x.step)} className="ml-2 font-semibold text-indigo-700 underline">Fix</button>}</span></li>)}
               <li className="flex items-start gap-2 text-sm text-slate-700">{present.length >= enough ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" /> : <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600" />}<span>{present.length} of {keywords.words.length} keywords for this role are in your resume{present.length > 0 && `: ${present.slice(0, 8).join(", ")}`}{present.length < enough && <button type="button" onClick={() => go(3)} className="ml-2 font-semibold text-indigo-700 underline">Add the ones you know</button>}</span></li>
-              <li className="flex items-start gap-2 text-sm text-slate-700">{pages === 1 ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" /> : <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600" />}<span>{pages === 1 ? "Fits on one page" : `${pages} pages long. One page is best for a student.`}</span></li></ul>
+</ul>
             <div className="mt-6 flex flex-wrap gap-2"><button type="button" onClick={() => void download("pdf")} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white"><Download size={16} /> Download PDF</button><button type="button" onClick={() => void download("docx")} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700"><Download size={16} /> Download Word</button></div>
             <p className="mt-3 break-words text-xs leading-5 text-slate-500">Your file will be named {fileName(c, role)}. Send the PDF unless the portal asks for Word.</p>
             <Link href={back ?? "/jobs"} className="mt-4 inline-block text-sm font-semibold text-indigo-700">{back ? "Back to the job you were applying to" : "Find jobs for this resume"} →</Link>
@@ -146,6 +155,7 @@ export default function ResumeEditor({ id, role, keywords, initial, back }: { id
           <p className="mb-2 text-xs font-semibold text-slate-500">Preview · {pages} {pages === 1 ? "page" : "pages"}{left > 0 && ` · ${left} to improve`}</p>
           <div className="max-h-[80vh] overflow-y-auto border border-slate-300 bg-white p-6 text-black shadow-soft" style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
             {linesOf(c).map((l, i) => l.kind === "name" ? <p key={i} className="text-lg font-bold">{l.text}</p>
+              : l.kind === "headline" ? <p key={i} className="mt-0.5 text-[12px] font-bold">{l.text}</p>
               : l.kind === "heading" ? <p key={i} className="mb-1 mt-3 border-b border-black pb-0.5 text-[11px] font-bold">{l.text}</p>
               : <p key={i} className={`flex justify-between gap-3 text-[11px] leading-[1.45] ${l.kind === "title" ? "mt-1 font-bold" : ""}`}><span className={`min-w-0 break-words ${l.kind === "bullet" ? "relative pl-3 before:absolute before:left-0 before:content-['•']" : ""}`}>{l.text}</span>{l.right && <span className="shrink-0 font-normal">{l.right}</span>}</p>)}
           </div>

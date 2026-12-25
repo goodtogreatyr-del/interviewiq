@@ -6,6 +6,7 @@ import { AlertCircle, ArrowRight, CheckCircle2, FileUp, Loader2, X } from "lucid
 import { createClient } from "@/lib/supabase/client";
 import RolePicker from "./role-picker";
 import { linesOf, sameRole, skillList, type ResumeContent } from "@/lib/resume/content";
+import { subjectsFor } from "@/lib/resume/coursework";
 
 type Made = { role: string; content: ResumeContent; numbers: string[]; found: string[]; missing: string[]; jobs: number; changes: Array<{ before: string; after: string }> };
 type Mine = { id: string; role: string };
@@ -13,7 +14,8 @@ const field = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-
 
 // Old resume in, ATS-friendly resume out. The student sees every change and saves it only if it is right.
 // With `copyFrom` it starts at once: a saved resume is rewritten for the new role (used by "Copy for another role").
-export default function OldResume({ mine, recent, studentId, collegeId, startRole, tail, onClose, copyFrom, onPlainCopy }: { mine: Mine[]; recent: string[]; studentId: string; collegeId: string; startRole: string; tail: string; onClose: () => void; copyFrom?: string; onPlainCopy?: () => void }) {
+// With `job` the saved resume is tailored to that one job post and saved as its own resume, named after the job.
+export default function OldResume({ mine, recent, studentId, collegeId, startRole, tail, onClose, copyFrom, onPlainCopy, job }: { mine: Mine[]; recent: string[]; studentId: string; collegeId: string; startRole: string; tail: string; onClose: () => void; copyFrom?: string; onPlainCopy?: () => void; job?: { id: string; label: string } }) {
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
   const [role, setRole] = useState(startRole);
@@ -25,6 +27,7 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
   const [error, setError] = useState("");
   const [made, setMade] = useState<Made | null>(null);
   const [known, setKnown] = useState<string[]>([]);
+  const [studied, setStudied] = useState<string[]>([]);
   const started = useRef(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (copyFrom && !started.current) { started.current = true; void make(); } }, []);
@@ -42,6 +45,8 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
     setBusy("make"); setError("");
     const form = new FormData();
     form.set("role", role.trim());
+    if (studied.length) form.set("subjects", studied.join(", "));
+    if (job) form.set("job", job.id);
     if (way === "file") form.set("file", file!); else if (way === "text") form.set("text", text); else form.set("resume", saved);
     try {
       const res = await fetch("/api/resumes/import", { method: "POST", body: form });
@@ -63,12 +68,12 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
 
   return (
     <section aria-labelledby="old-title" className="rounded-2xl border-2 border-indigo-300 bg-white p-4 md:p-6">
-      <div className="flex items-start justify-between gap-3"><h2 id="old-title" className="text-lg font-bold text-slate-900">{made ? `Your new ${made.role} resume` : "Change my old resume"}</h2><button type="button" onClick={onClose} aria-label="Close" className="-m-1 rounded-lg p-1 text-slate-500 hover:bg-slate-100"><X size={20} /></button></div>
+      <div className="flex items-start justify-between gap-3"><h2 id="old-title" className="text-lg font-bold text-slate-900">{made ? `Your new ${made.role} resume` : job ? `Tailor my resume for ${job.label}` : copyFrom ? `Rewrite for ${role}` : "Change my old resume"}</h2><button type="button" onClick={onClose} aria-label="Close" className="-m-1 rounded-lg p-1 text-slate-500 hover:bg-slate-100"><X size={20} /></button></div>
 
       {!made ? (
         <form onSubmit={(e) => { e.preventDefault(); void make(); }}>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">Give us your old resume and the role you want. We rewrite it in a simple format that resume software can read, with the words employers use for that role.</p>
-          <RolePicker recent={recent} value={role} onChange={setRole} />
+          {!job && <RolePicker recent={recent} value={role} onChange={setRole} />}
 
           <fieldset className="mt-6"><legend className="text-sm font-semibold text-slate-700">Your old resume</legend>
             <div className="mt-2 flex flex-wrap gap-2">{([["file", "Upload a file"], ["text", "Paste the text"], ...(mine.length ? [["saved", "Use one saved here"]] : [])] as Array<["file" | "text" | "saved", string]>).map(([id, name]) => <button key={id} type="button" aria-pressed={way === id} onClick={() => { setWay(id); setError(""); }} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${way === id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 text-slate-700"}`}>{name}</button>)}</div>
@@ -85,6 +90,10 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
             {way === "saved" && <p className="mt-3 text-sm text-slate-600">We keep your facts and rewrite the summary, the points and the skills for the role above.</p>}
             {way === "saved" && <select aria-label="Saved resume" value={saved} onChange={(e) => setSaved(e.target.value)} className={`${field} mt-3 sm:max-w-md`}>{mine.map((r) => <option key={r.id} value={r.id}>{r.role}</option>)}</select>}
           </fieldset>
+          {!job && <fieldset className="mt-6"><legend className="text-sm font-semibold text-slate-700">Subjects you studied in PGDM <span className="font-normal text-slate-500">(optional, helps freshers most)</span></legend>
+            <p className="mt-1 text-xs text-slate-500">Tick only subjects you really studied. They go under Relevant coursework and show what you know.</p>
+            <div className="mt-2 flex flex-wrap gap-2">{subjectsFor(role).slice(0, 16).map((w) => { const on = studied.includes(w); return <label key={w} className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-slate-300 text-slate-700"}`}><input type="checkbox" checked={on} onChange={() => setStudied(on ? studied.filter((x) => x !== w) : [...studied, w])} className="accent-indigo-600" /> {w}</label>; })}</div>
+          </fieldset>}
           {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}{onPlainCopy && way === "saved" && <> <button type="button" onClick={onPlainCopy} className="font-semibold underline">Copy it as it is and change it myself</button></>}</p>}
           <button disabled={busy !== null} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-70">{busy ? <><Loader2 size={16} className="animate-spin" /> Rewriting, this takes about a minute</> : "Make it ATS-friendly"}</button>
           <p className="mt-3 text-xs leading-5 text-slate-500">OpenAI reads your old resume to write the new one. We do not keep the old file.</p>
@@ -104,7 +113,7 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
             <ul className="mt-2 divide-y divide-slate-200 rounded-xl border border-slate-200">{made.changes.map((c, i) => <li key={i} className="grid gap-2 p-4 text-sm leading-6 md:grid-cols-[1fr_20px_1fr] md:gap-4"><p className="text-slate-500"><span className="block text-xs font-semibold">Old</span>{c.before}</p><ArrowRight size={16} className="hidden self-center text-slate-400 md:block" /><p className="text-slate-900"><span className="block text-xs font-semibold text-indigo-700">New</span>{c.after}</p></li>)}</ul></>}
 
           <details className="mt-5 rounded-xl border border-slate-200"><summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-indigo-700">See the whole new resume</summary>
-            <div className="border-t border-slate-200 p-4 text-sm leading-6 text-slate-900">{linesOf({ ...made.content, skills: [...skillList(made.content.skills), ...known].join(", ") }).map((l, i) => l.kind === "heading" ? <p key={i} className="mt-3 border-b border-slate-300 text-xs font-bold">{l.text}</p> : <p key={i} className={`flex justify-between gap-3 ${l.kind === "name" ? "text-lg font-bold" : l.kind === "title" ? "mt-1 font-bold" : ""}`}><span className="min-w-0 break-words">{l.kind === "bullet" && "• "}{l.text}</span>{l.right && <span className="shrink-0 font-normal">{l.right}</span>}</p>)}</div>
+            <div className="border-t border-slate-200 p-4 text-sm leading-6 text-slate-900">{linesOf({ ...made.content, skills: [...skillList(made.content.skills), ...known].join(", ") }).map((l, i) => l.kind === "heading" ? <p key={i} className="mt-3 border-b border-slate-300 text-xs font-bold">{l.text}</p> : <p key={i} className={`flex justify-between gap-3 ${l.kind === "name" ? "text-lg font-bold" : l.kind === "headline" ? "font-bold" : l.kind === "title" ? "mt-1 font-bold" : ""}`}><span className="min-w-0 break-words">{l.kind === "bullet" && "• "}{l.text}</span>{l.right && <span className="shrink-0 font-normal">{l.right}</span>}</p>)}</div>
           </details>
 
           {same && <p className="mt-5 rounded-xl bg-slate-100 p-3 text-sm text-slate-800">You already have a {same.role} resume here. Saving replaces what is in it.</p>}

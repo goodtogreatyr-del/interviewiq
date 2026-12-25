@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { searchWords } from "@/lib/jobs/board";
 import { categorize } from "@/lib/jobs/mappers";
+import { knownIn } from "@/lib/resume/truth";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 export type RoleKeywords = { words: string[]; jobs: number }; // jobs = how many real jobs they were counted from; 0 = general list
@@ -38,4 +39,14 @@ export async function roleKeywords(supabase: Client, role: string): Promise<Role
   const kept = ranked.filter((x) => !ranked.some((y) => y !== x && ` ${y.text.toLowerCase()} `.includes(` ${x.text.toLowerCase()} `)));
   if ((data?.length ?? 0) >= 8 && kept.length >= 6) return { words: kept.slice(0, 16).map((x) => x.text), jobs: data!.length };
   return { words: GENERAL[categorize(role, [])] ?? GENERAL.other, jobs: 0 };
+}
+
+// What one job post asks for: its own skill tags (without the empty ones) and the usual words of any field that its text uses.
+const EVERY = [...new Set(Object.values(GENERAL).flat())];
+export function jobTerms(job: { skills: string[] | null; description: string | null; title: string }): string[] {
+  const tags = (job.skills ?? []).map((s) => s.trim()).filter((s) => s.length > 2 && s.length <= 40 && !SKIP.has(s.toLowerCase()) && !/executive|activities|\bjobs?\b/i.test(s));
+  const text = `${job.title} ${job.description ?? ""} ${tags.join(" ")}`;
+  const found = EVERY.filter((w) => knownIn(w, text));
+  const all = [...tags, ...found];
+  return all.filter((w, i) => all.findIndex((x) => x.toLowerCase() === w.toLowerCase()) === i).filter((w) => !all.some((y) => y !== w && y.length > w.length && ` ${y.toLowerCase()} `.includes(` ${w.toLowerCase()} `))).slice(0, 15);
 }

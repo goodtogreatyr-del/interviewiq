@@ -2,18 +2,31 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CheckCircle2, Circle, Download, ExternalLink, FileText, MinusCircle } from "lucide-react";
+import { CheckCircle2, Circle, Download, ExternalLink, FileText, MinusCircle, Wand2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { applyHref, PORTAL_NAMES } from "@/lib/jobs/board";
-import { bestResume, missingSkills, sameRole, titleRole, type ResumeRef } from "@/lib/resume/content";
+import OldResume from "../resumes/old-resume";
+import { knownIn } from "@/lib/resume/truth";
+import { bestResume, cleanJobTitle, jobResumeName, sameRole, titleRole, type ResumeRef } from "@/lib/resume/content";
 
-export type QueueJob = { id: string; title: string; company: string; city: string; portal: string; category: string; skills: string[]; applied: boolean };
+export type QueueJob = { id: string; title: string; company: string; city: string; portal: string; category: string; skills: string[]; terms: string[]; applied: boolean };
+
+// How well a resume matches one job post: its job title (counted as 3) and each word the post asks for.
+function matchOf(job: QueueJob, text: string) {
+  const title = cleanJobTitle(job.title);
+  const titleHit = knownIn(title, text);
+  const have = job.terms.filter((t) => knownIn(t, text));
+  const miss = job.terms.filter((t) => !have.includes(t));
+  return { pct: Math.round(((have.length + (titleHit ? 3 : 0)) / (job.terms.length + 3)) * 100), title, titleHit, miss };
+}
 type State = "todo" | "applied" | "skipped";
 
-export default function ApplyQueue({ jobs, resumes, role, back }: { jobs: QueueJob[]; resumes: ResumeRef[]; role: string; back: string }) {
+export default function ApplyQueue({ jobs, resumes, role, back, studentId, collegeId }: { jobs: QueueJob[]; resumes: ResumeRef[]; role: string; back: string; studentId: string; collegeId: string }) {
   // The resume follows the role that was searched. A resume for another role is used only if the student says so.
   const roleResume = role ? resumes.find((r) => sameRole(r.target_role, role)) ?? null : null;
-  const match = (j: QueueJob) => (role ? roleResume : bestResume(j, resumes));
+  // a resume made for this very job comes first
+  const match = (j: QueueJob) => resumes.find((r) => r.target_role.toLowerCase() === jobResumeName(j).toLowerCase()) ?? (role ? roleResume : bestResume(j, resumes));
+  const [tailoring, setTailoring] = useState<string | null>(null);
   const [ask, setAsk] = useState(Boolean(role) && !roleResume && jobs.some((j) => !j.applied));
   const [other, setOther] = useState(resumes[0]?.id ?? "");
   const [states, setStates] = useState<Record<string, State>>(() => Object.fromEntries(jobs.map((j) => [j.id, j.applied ? "applied" : "todo"])));
@@ -45,7 +58,7 @@ export default function ApplyQueue({ jobs, resumes, role, back }: { jobs: QueueJ
 
   const resume = job ? resumes.find((r) => r.id === chosen[job.id]) ?? null : null;
   const suggested = job ? match(job) : null;
-  const missing = job && resume ? missingSkills(job.skills, resume.skills) : [];
+  const fit = job && resume ? matchOf(job, `${resume.target_role} ${resume.skills}`) : null;
   const portal = job ? PORTAL_NAMES[job.portal] ?? "the portal" : "";
   const makeRole = role || (job ? titleRole(job.title.replace(/\(.*?\)/g, "")) : "");
   const makeHref = `/jobs/resumes?role=${encodeURIComponent(makeRole)}&back=${encodeURIComponent(here)}`;
@@ -102,10 +115,22 @@ export default function ApplyQueue({ jobs, resumes, role, back }: { jobs: QueueJ
             ) : (
               <>
                 <label className="mt-3 block text-xs font-semibold text-slate-600">Resume for this job
-                  <select value={chosen[job.id]} onChange={(e) => setChosen({ ...chosen, [job.id]: e.target.value })} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 sm:max-w-md"><option value="">I will use my own file</option>{resumes.map((r) => <option key={r.id} value={r.id}>{r.target_role}{suggested?.id === r.id ? (role ? " (made for this role)" : " (best match)") : ""}</option>)}</select>
+                  <select value={chosen[job.id]} onChange={(e) => setChosen({ ...chosen, [job.id]: e.target.value })} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 sm:max-w-md"><option value="">I will use my own file</option>{resumes.map((r) => <option key={r.id} value={r.id}>{r.target_role}{r.target_role.toLowerCase() === jobResumeName(job).toLowerCase() ? " (made for this job)" : suggested?.id === r.id ? (role ? " (made for this role)" : " (best match)") : ""}</option>)}</select>
                 </label>
                 {resume && <div className="mt-3 flex flex-wrap gap-2"><a href={`/api/resumes/${resume.id}?format=pdf`} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white"><Download size={16} /> Download PDF</a><a href={`/api/resumes/${resume.id}?format=docx`} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700"><Download size={16} /> Download Word</a></div>}
-                {missing.length > 0 && resume && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm leading-6 text-amber-950">This job asks for <b>{missing.join(", ")}</b>, which your resume does not mention. <Link href={`/jobs/resumes/${resume.id}?back=${encodeURIComponent(here)}`} className="font-semibold underline">Add only what you really know</Link></p>}
+                {fit && resume && tailoring !== job.id && (
+                  <div className={`mt-3 rounded-xl p-3 text-sm leading-6 ${fit.pct >= 75 ? "bg-emerald-50 text-emerald-950" : "bg-amber-50 text-amber-950"}`}>
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><b className="text-base">{fit.pct}% match</b><span className="h-2 w-28 rounded-full bg-white/80"><span className={`block h-2 rounded-full ${fit.pct >= 75 ? "bg-emerald-600" : "bg-amber-500"}`} style={{ width: `${fit.pct}%` }} /></span><span className="text-xs">{fit.pct >= 75 ? "Good. 75% or more is the usual aim." : "Aim for 75% or more."}</span></p>
+                    {!fit.titleHit && <p className="mt-1">Your resume does not show the job title <b>{fit.title}</b>.</p>}
+                    {fit.miss.length > 0 && <p className="mt-1">This job asks for <b>{fit.miss.slice(0, 8).join(", ")}</b>, not in your resume.</p>}
+                    {(fit.miss.length > 0 || !fit.titleHit) && <div className="mt-2 flex flex-wrap gap-2">
+                      <button type="button" onClick={() => setTailoring(job.id)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white"><Wand2 size={14} /> Tailor my resume for this job</button>
+                      <Link href={`/jobs/resumes/${resume.id}?back=${encodeURIComponent(here)}`} className="inline-flex rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Add only what I really know, by hand</Link>
+                    </div>}
+                    {(fit.miss.length > 0 || !fit.titleHit) && <p className="mt-1 text-xs opacity-80">Tailoring keeps your facts, uses this job&apos;s words where they are true, and saves a copy named for this job. It uses 1 of your 8 AI rewrites a day.</p>}
+                  </div>
+                )}
+                {tailoring === job.id && resume && <div className="mt-3"><OldResume key={job.id} mine={resumes.map((r) => ({ id: r.id, role: r.target_role }))} recent={[]} studentId={studentId} collegeId={collegeId} startRole={cleanJobTitle(job.title)} tail={`?back=${encodeURIComponent(here)}`} copyFrom={resume.id} job={{ id: job.id, label: `${cleanJobTitle(job.title)} at ${job.company}` }} onClose={() => setTailoring(null)} /></div>}
                 {!suggested && <p className="mt-3 text-sm text-slate-600">You have no {makeRole} resume yet. <Link href={makeHref} className="font-semibold text-indigo-700 underline">Make one for this role</Link></p>}
               </>
             )}

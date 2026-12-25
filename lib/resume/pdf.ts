@@ -55,10 +55,10 @@ export function buildResumePdf(content: ResumeContent, title: string): { file: s
   const put = (b: number[], x: number, size: number, bold: boolean, at: number) => pages[pages.length - 1].push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${x.toFixed(2)} ${at.toFixed(2)} Td ${hex(b)} Tj ET`);
 
   for (const l of linesOf(content)) {
-    const size = l.kind === "name" ? 18 : l.kind === "heading" ? 11 : 10.5;
-    const bold = l.kind === "name" || l.kind === "heading" || l.kind === "title";
+    const size = l.kind === "name" ? 18 : l.kind === "heading" || l.kind === "headline" ? 11 : 10.5;
+    const bold = l.kind === "name" || l.kind === "heading" || l.kind === "title" || l.kind === "headline";
     const lead = size * 1.36;
-    y -= l.kind === "heading" ? 10 : l.kind === "title" ? 4 : l.kind === "name" ? 0 : 1;
+    y -= l.kind === "heading" ? 10 : l.kind === "title" || l.kind === "headline" ? 4 : l.kind === "name" ? 0 : 1;
     const right = l.right ? bytes(l.right) : [];
     const rightWidth = right.length ? width(right, size, false) + 14 : 0;
     const left = SIDE + (l.kind === "bullet" ? 12 : 0);
