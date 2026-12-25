@@ -21,5 +21,5 @@ export async function getJobStudent() {
 type Client = Awaited<ReturnType<typeof createClient>>;
 export async function loadResumeRefs(supabase: Client): Promise<ResumeRef[]> {
   const { data } = await supabase.from("student_resumes").select("id, target_role, content").order("updated_at", { ascending: false });
-  return (data ?? []).map((r) => ({ id: r.id as string, target_role: String(r.target_role), skills: Object.values(toContent(r.content)).map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join(" "), field: categorize(String(r.target_role), []) }));
+  return (data ?? []).map((r) => ({ id: r.id as string, target_role: String(r.target_role), skills: Object.values(toContent(r.content)).map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join(" "), field: categorize(String(r.target_role), []), content: toContent(r.content) }));
 }

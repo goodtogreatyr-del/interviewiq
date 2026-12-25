@@ -8,6 +8,7 @@ import { checksOf, EMPTY_EDUCATION, EMPTY_WORK, fileName, isFresher, linesOf, sk
 import { subjectsFor } from "@/lib/resume/coursework";
 import { buildResumePdf } from "@/lib/resume/pdf";
 import { knownIn } from "@/lib/resume/truth";
+import KeywordCheck from "../keyword-check";
 
 const STEPS = ["About you", "Education", "Work and projects", "Skills and extras", "Check and download"];
 const input = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
@@ -15,9 +16,12 @@ const label = "block text-sm font-semibold text-slate-700";
 const hint = "mt-1 block text-xs font-normal leading-5 text-slate-500";
 type Text = Exclude<{ [K in keyof ResumeContent]: ResumeContent[K] extends string ? K : never }[keyof ResumeContent], never>;
 
-export default function ResumeEditor({ id, role, keywords, initial, back }: { id: string; role: string; keywords: { words: string[]; jobs: number }; initial: ResumeContent; back: string | null }) {
+export default function ResumeEditor({ id, role, keywords, initial, back, startStep }: { id: string; role: string; keywords: { words: string[]; jobs: number }; initial: ResumeContent; back: string | null; startStep?: number }) {
   const [c, setC] = useState(initial);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(startStep ?? 0);
+  // opens where the student stopped last time, on this device
+  const stepKey = `resume-step-${id}`;
+  useEffect(() => { if (startStep !== undefined) return; try { const n = Number(localStorage.getItem(stepKey)); if (n > 0 && n < STEPS.length) setStep(n); } catch { /* storage off */ } }, [stepKey, startStep]);
   const [status, setStatus] = useState<"saved" | "saving" | "error">("saved");
   const [peek, setPeek] = useState(false);
   const latest = useRef(initial);
@@ -58,7 +62,8 @@ export default function ResumeEditor({ id, role, keywords, initial, back }: { id
   const set = (key: Text, value: string) => setC((v) => ({ ...v, [key]: value }));
   const patch = <K extends "education" | "experience" | "projects">(key: K, i: number, change: Partial<ResumeContent[K][number]>) => setC((v) => ({ ...v, [key]: v[key].map((x, n) => (n === i ? { ...x, ...change } : x)) }));
   const drop = (key: "education" | "experience" | "projects", i: number) => setC((v) => ({ ...v, [key]: v[key].filter((_, n) => n !== i) }));
-  const go = (n: number) => { setStep(n); void save(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const go = (n: number) => { setStep(n); try { localStorage.setItem(stepKey, String(n)); } catch { /* storage off */ } void save(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const applyKeywords = async (next: ResumeContent) => { latest.current = next; setC(next); return save(); };
   async function download(format: "pdf" | "docx") { if (await save()) window.location.assign(`/api/resumes/${id}?format=${format}`); }
 
   const pages = useMemo(() => buildResumePdf(c, role).pages, [c, role]);
@@ -128,7 +133,8 @@ export default function ResumeEditor({ id, role, keywords, initial, back }: { id
 
           {step === 3 && <div className="space-y-5">
             <label className={label}>Skills<textarea value={c.skills} maxLength={700} rows={3} placeholder="Excel, Market research, Negotiation, Canva, Tally" onChange={(e) => set("skills", e.target.value)} className={input} /><span className={hint}>Put a comma between skills. Write only what you could explain in an interview, and use the same words the job uses.</span></label>
-            {absent.length > 0 && <div className="rounded-xl bg-indigo-50 p-4"><p className="text-sm font-semibold text-slate-900">{keywords.jobs ? `Asked for in ${keywords.jobs} real ${role} jobs` : `Often asked for in ${role} jobs`}</p><p className="mt-1 text-xs leading-5 text-slate-600">Tap a word to add it. Add only what you really know.</p><div className="mt-2 flex flex-wrap gap-2">{absent.map((w) => <button key={w} type="button" onClick={() => set("skills", [...skillList(c.skills), w].join(", ").slice(0, 700))} className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:border-indigo-600"><Plus size={12} /> {w}</button>)}</div></div>}
+            {absent.length > 0 && <KeywordCheck resumeId={id} content={c} forWhat={`${role} jobs`} onApply={applyKeywords} beforeCheck={save} />}
+            {absent.length > 0 && <details className="rounded-xl border border-slate-200 p-4"><summary className="cursor-pointer text-sm font-semibold text-slate-800">Or add keywords yourself, without AI</summary><p className="mt-2 text-xs leading-5 text-slate-600">{keywords.jobs ? `Asked for in ${keywords.jobs} real ${role} jobs.` : `Often asked for in ${role} jobs.`} Tap a word to add it. Add only what you really know.</p><div className="mt-2 flex flex-wrap gap-2">{absent.map((w) => <button key={w} type="button" onClick={() => set("skills", [...skillList(c.skills), w].join(", ").slice(0, 700))} className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:border-indigo-600"><Plus size={12} /> {w}</button>)}</div></details>}
             <label className={label}>Certifications (optional)<textarea value={c.certifications} maxLength={1000} rows={3} placeholder="Google Analytics Certification, 2026" onChange={(e) => set("certifications", e.target.value)} className={input} /><span className={hint}>One on each line.</span></label>
             <label className={label}>Achievements and activities (optional)<textarea value={c.achievements} maxLength={1000} rows={3} placeholder="Second place in the inter-college business quiz, 2026" onChange={(e) => set("achievements", e.target.value)} className={input} /><span className={hint}>One on each line.</span></label>
           </div>}

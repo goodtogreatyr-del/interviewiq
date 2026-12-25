@@ -71,7 +71,7 @@ Writing:
 - skills: 8 to 14 short names, those most useful for ${role} first. Only skills the old resume shows.
 - education: latest first, with degree, institute, year and marks as written.
 - Plain English letters only.
-- changes: up to 10 of the most useful rewrites, before copied from the old resume and after as it now reads.`;
+- changes: up to 10 of the most useful rewrites where the words or the meaning changed, before copied from the old resume and after as it now reads. Never list a line where only punctuation, a full stop or capital letters changed.`;
 
 // Checks the summary in code, because the model does not always keep the rules.
 const EMPTY = ["hardworking", "hard-working", "dynamic", "passionate", "results-driven", "result-oriented", "skilled in", "demonstrated expertise", "proven track record", "strong record", "track record", "driving growth", "self-motivated", "team player", "extensive experience", "go-getter"];
@@ -201,7 +201,7 @@ export async function POST(request: Request) {
     const missing = [...checked.unproven, ...keywords.words.filter((w) => !knownIn(w, all))].filter((w, i, a) => a.findIndex((x) => x.toLowerCase() === w.toLowerCase()) === i).slice(0, 14);
     return NextResponse.json({
       role: job ? jobResumeName(job) : role, content: checked.content, numbers: checked.numbers, found: keywords.words.filter((w) => knownIn(w, all) && !missing.includes(w)), missing, jobs: keywords.jobs,
-      changes: (made.changes as Array<{ before: string; after: string }>).filter((c) => c.before.trim() && c.after.trim() && c.before.trim() !== c.after.trim()).slice(0, 10),
+      changes: (made.changes as Array<{ before: string; after: string }>).filter((c) => c.before.trim() && c.after.trim() && c.before.toLowerCase().replace(/[^a-z0-9%]+/g, "") !== c.after.toLowerCase().replace(/[^a-z0-9%]+/g, "")).slice(0, 10),
     });
   } catch (e) {
     await logAppError(supabase, "resume-import", e instanceof Error ? e.name : "Failed", "");
