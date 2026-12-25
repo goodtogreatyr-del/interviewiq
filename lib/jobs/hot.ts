@@ -18,17 +18,18 @@ const HIRING_SHORT = '(hiring OR vacancy OR "job opening" OR "share your CV")';
 const HIRING_3 = '(hiring OR vacancy OR "job opening")';
 const HIRING_FULL = '(hiring OR vacancy OR "job opening" OR openings OR "share your CV" OR "apply now")';
 
+// six role phrases each, sent as two short searches of three (one long search returns nothing on LinkedIn)
 export const PRESETS: Preset[] = [
-  { key: "sales", label: "Sales", terms: ["sales executive", "business development", "BDE"], aliases: ["sales", "sales manager", "business development executive", "inside sales", "field sales", "bd"] },
-  { key: "marketing", label: "Marketing", terms: ["marketing executive", "digital marketing", "marketing associate"], aliases: ["marketing", "brand", "brand manager", "social media", "seo", "content marketing"] },
-  { key: "operations", label: "Operations", terms: ["operations executive", "supply chain", "logistics"], aliases: ["operations", "operations manager", "ops", "procurement", "supply chain executive"] },
-  { key: "finance", label: "Finance", terms: ["finance executive", "financial analyst", "accounts executive"], aliases: ["finance", "accounts", "accountant", "accounting", "fp&a", "audit"] },
-  { key: "hr", label: "HR", terms: ["HR executive", "talent acquisition", "HR generalist"], aliases: ["hr", "human resources", "recruiter", "hr manager", "recruitment"] },
-  { key: "consulting", label: "Consulting & strategy", terms: ["consultant", "business analyst", "strategy analyst"], aliases: ["consulting", "strategy", "business analysis", "associate consultant"] },
-  { key: "analytics", label: "Data & analytics", terms: ["data analyst", "analytics", "MIS executive"], aliases: ["data", "mis", "analyst", "business intelligence", "bi analyst", "power bi"] },
-  { key: "banking", label: "Banking & BFSI", terms: ["relationship manager", "credit analyst", "banking"], aliases: ["bfsi", "bank", "credit", "loan", "insurance", "wealth", "investment banking"] },
-  { key: "product", label: "Product", terms: ["product manager", "associate product manager", "product analyst"], aliases: ["product", "apm", "product management"] },
-  { key: "tech", label: "Tech", terms: ["software engineer", "software developer", "developer"], aliases: ["it", "software", "sde", "programmer", "full stack", "python developer", "java developer", "web developer"] },
+  { key: "sales", label: "Sales", terms: ["sales executive", "business development", "BDE", "sales manager", "inside sales", "field sales"], aliases: ["sales", "business development executive", "bd", "sales officer", "key account manager"] },
+  { key: "marketing", label: "Marketing", terms: ["marketing executive", "digital marketing", "marketing associate", "brand manager", "social media marketing", "marketing manager"], aliases: ["marketing", "brand", "social media", "seo", "content marketing", "performance marketing"] },
+  { key: "operations", label: "Operations", terms: ["operations executive", "supply chain", "logistics", "operations manager", "procurement", "operations analyst"], aliases: ["operations", "ops", "supply chain executive", "warehouse", "vendor management"] },
+  { key: "finance", label: "Finance", terms: ["finance executive", "financial analyst", "accounts executive", "finance manager", "accountant", "accounts manager"], aliases: ["finance", "accounts", "accounting", "fp&a", "audit", "taxation"] },
+  { key: "hr", label: "HR", terms: ["HR executive", "talent acquisition", "HR generalist", "recruiter", "HR manager", "HR business partner"], aliases: ["hr", "human resources", "recruitment", "hrbp", "payroll"] },
+  { key: "consulting", label: "Consulting & strategy", terms: ["consultant", "business analyst", "strategy analyst", "management consultant", "associate consultant", "strategy consultant"], aliases: ["consulting", "strategy", "business analysis"] },
+  { key: "analytics", label: "Data & analytics", terms: ["data analyst", "analytics", "MIS executive", "business intelligence", "Power BI", "data analytics"], aliases: ["data", "mis", "analyst", "bi analyst", "sql", "tableau"] },
+  { key: "banking", label: "Banking & BFSI", terms: ["relationship manager", "credit analyst", "banking", "wealth manager", "credit manager", "branch banking"], aliases: ["bfsi", "bank", "credit", "loan", "insurance", "wealth", "investment banking"] },
+  { key: "product", label: "Product", terms: ["product manager", "associate product manager", "product analyst", "product owner", "APM", "product management"], aliases: ["product", "apm"] },
+  { key: "tech", label: "Tech", terms: ["software engineer", "software developer", "developer", "full stack developer", "python developer", "java developer"], aliases: ["it", "software", "sde", "programmer", "full stack", "web developer"] },
 ];
 
 const quote = (t: string) => (/\s/.test(t) ? `"${t}"` : t);
@@ -58,7 +59,22 @@ function buildQuery(core: string, wide: boolean, city: City | null): string {
 }
 const suffix = (city: City | null) => (city ? `@${city.key}` : "");
 const labelWith = (label: string, city: City | null) => (city ? `${label} · ${city.name}` : label);
-export const presetQuery = (p: Preset, city: City | null = null) => buildQuery(`(${p.terms.map(quote).join(" OR ")})`, false, city);
+// one search per three role phrases, one per line; the database sends each line to LinkedIn as its own search
+export const presetQuery = (p: Preset, city: City | null = null) => [p.terms.slice(0, 3), p.terms.slice(3, 6)].filter((t) => t.length).map((t) => buildQuery(`(${t.map(quote).join(" OR ")})`, false, city)).join("\n");
+
+// The blue "Narrow down" box: which saved posts fit what the student typed. A word counts when the post has it or,
+// for a field word such as "sales", one of the field's own role words ("BDE", "business development").
+export function narrowMatcher(raw: string): ((text: string) => number) | null {
+  const GENERIC = new Set(["executive", "manager", "officer", "associate", "specialist", "staff", "trainee", "lead", "senior", "junior"]);
+  const toks = tokensOf(cleanKeyword(raw)).filter((t) => !GENERIC.has(t));
+  if (!toks.length) return null;
+  const has = (text: string, w: string) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(text);
+  const groups = toks.map((t) => {
+    const p = PRESETS.find((x) => [x.key, x.label.toLowerCase(), ...x.aliases].some((a) => keyOf(a) === t));
+    return [t, ...(p ? [...p.terms, ...p.aliases].map((x) => x.toLowerCase()) : [])];
+  });
+  return (text: string) => groups.filter((g) => g.some((w) => has(text, w))).length;
+}
 
 // ---- normalising a typed keyword so repeats of the same search are recognised ----
 

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Briefcase, ExternalLink, Flame, Mail, MapPin, Phone, X } from "lucide-react";
 import { categorize } from "@/lib/jobs/mappers";
-import { PRESETS, cleanKeyword, parseCity, presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
+import { PRESETS, narrowMatcher, cleanKeyword, parseCity, presetByKey, resolveCustom, resolvePreset, type Resolved } from "@/lib/jobs/hot";
 import { looksForeign } from "@/lib/jobs/mappers";
 import HotPanel, { type HotChip } from "./hot-panel";
 import { emailsIn, phonesIn, postExperience } from "@/lib/jobs/contacts";
@@ -72,7 +72,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     );
   }
 
-  const q = one(sp.type) === "hot" ? "" : safe(one(sp.q)); // the Hot tab searches with its own box (hq)
+  const q = safe(one(sp.q));
   const city = safe(one(sp.city));
   const category = CATEGORIES.includes(one(sp.category)) ? one(sp.category) : "";
   const portal = REGULAR_PORTALS.includes(one(sp.portal)) ? one(sp.portal) : "";
@@ -98,7 +98,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const common = (qb: any, part: "all" | "title" | "rest" = "all") => {
     qb = qb.eq("closed", false);
-    const words = searchWords(q); // every word must be there, in any order
+    const words = type === "hot" ? [] : searchWords(q); // every word must be there, in any order; hot posts are matched below
     if (part === "title") for (const f of titleFilters(words)) qb = qb.or(f);
     else for (const w of words) qb = qb.filter("search_text", "imatch", w);
     if (part === "rest" && words.length) qb = qb.or(notInTitle(words));
@@ -155,9 +155,13 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       // experience is read from the post itself: LinkedIn post search has no experience filter
       const expOf = (j: JobRow) => (j.exp_min !== null || j.exp_max !== null ? { min: j.exp_min as number | null, max: j.exp_max as number | null } : postExperience(String(j.description ?? "")));
       const fits = (j: JobRow) => { if (exp === null) return true; const e = expOf(j); return (e.min === null || e.min <= exp) && (e.max === null || e.max >= exp); };
-      jobs = ((data ?? []) as JobRow[]).filter((j) => (!category || fieldOf(j) === category) && fits(j) && !looksForeign(String(j.description ?? "") + " " + String(j.city ?? "")));
+      // the blue box narrows the saved posts; related words count ("sales" finds "BDE"), best matches first
+      const score = narrowMatcher(q);
+      const textOf = (j: JobRow) => `${j.title ?? ""} ${j.company ?? ""} ${j.description ?? ""}`;
+      jobs = ((data ?? []) as JobRow[]).filter((j) => (!category || fieldOf(j) === category) && fits(j) && (!score || score(textOf(j)) > 0) && !looksForeign(String(j.description ?? "") + " " + String(j.city ?? "")));
+      if (score) jobs.sort((a, b) => score(textOf(b)) - score(textOf(a)));
     }
-    jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)) || Number(a.city === "India") - Number(b.city === "India"));
+    if (!q) jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)) || Number(a.city === "India") - Number(b.city === "India"));
     count = jobs.length;
   } else {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -242,15 +246,15 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             cityError={cityError}
             fetchedAt={hotRows.find((h) => h.query_key === active?.key)?.fetched_at ?? null}
             leader={["college_admin", "placement_head"].includes(info.role ?? "")}
-            expText={exp === null ? "" : String(exp)}
+            keepText={`${q ? `&q=${encodeURIComponent(q)}` : ""}${exp === null ? "" : `&exp=${exp}`}`}
             suggestions={hotRows.filter((h) => !h.query_key.includes("@") && h.post_count > 0 && h.query_key !== active?.key).sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at))).slice(0, 8).map((h) => ({ label: h.label, count: h.post_count, fetchedAt: h.fetched_at, hk: h.query_key.startsWith("preset:") ? h.query_key.slice(7) : null }))}
           />
         )}
 
-        {type === "regular" && <JobFilters key={params.toString()} hot={false} hk={hk} hq={hq} facets={facets}
-          searched={searched} values={{ q, city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />}
+        <JobFilters key={params.toString()} hot={type === "hot"} hk={hk} hq={hq} facets={facets}
+          searched={searched} values={{ q, city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />
         {type === "regular" && cityError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{cityError} The city was left out of this search.</p>}
-        {type === "regular" && chips.length > 0 && (
+        {chips.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold">
             <span className="text-slate-500">Showing only:</span>
             {chips.map((c) => <Link key={c.key} href={without(c.key)} aria-label={`Remove filter ${c.text}`} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-indigo-700 hover:border-indigo-400">{c.text} <X size={13} /></Link>)}
