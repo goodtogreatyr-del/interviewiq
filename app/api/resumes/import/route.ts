@@ -136,7 +136,12 @@ export async function POST(request: Request) {
 
   const { data: allowed, error: takeError } = await supabase.rpc("resume_ai_take");
   if (takeError) return NextResponse.json({ error: "Only students can make a resume here." }, { status: 403 });
-  if (!allowed) return NextResponse.json({ error: "You have used this 8 times in the last 24 hours. You can still edit your resumes by hand." }, { status: 429 });
+  if (!allowed) {
+    const { data: st } = await supabase.rpc("resume_ai_status");
+    const info = (st ?? {}) as { limit?: number; next_at?: string | null };
+    const next = info.next_at ? new Date(info.next_at).toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }) : null;
+    return NextResponse.json({ error: `You have used all ${info.limit ?? ""} AI rewrites for the last 24 hours.${next ? ` The next one is free on ${next}.` : ""} You can still edit your resumes by hand.`.replace("all  AI", "all AI") }, { status: 429 });
+  }
 
   const general = await roleKeywords(supabase, target);
   const own = job ? jobTerms(job) : [];

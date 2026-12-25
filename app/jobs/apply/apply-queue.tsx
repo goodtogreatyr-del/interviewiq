@@ -127,7 +127,7 @@ export default function ApplyQueue({ jobs, resumes, role, back, studentId, colle
                       <button type="button" onClick={() => setTailoring(job.id)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white"><Wand2 size={14} /> Tailor my resume for this job</button>
                       <Link href={`/jobs/resumes/${resume.id}?back=${encodeURIComponent(here)}`} className="inline-flex rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Add only what I really know, by hand</Link>
                     </div>}
-                    {(fit.miss.length > 0 || !fit.titleHit) && <p className="mt-1 text-xs opacity-80">Tailoring keeps your facts, uses this job&apos;s words where they are true, and saves a copy named for this job. It uses 1 of your 8 AI rewrites a day.</p>}
+                    {(fit.miss.length > 0 || !fit.titleHit) && <p className="mt-1 text-xs opacity-80">Tailoring keeps your facts, uses this job&apos;s words where they are true, and saves a copy named for this job. It uses 1 of your daily AI rewrites.</p>}
                   </div>
                 )}
                 {tailoring === job.id && resume && <div className="mt-3"><OldResume key={job.id} mine={resumes.map((r) => ({ id: r.id, role: r.target_role }))} recent={[]} studentId={studentId} collegeId={collegeId} startRole={cleanJobTitle(job.title)} tail={`?back=${encodeURIComponent(here)}`} copyFrom={resume.id} job={{ id: job.id, label: `${cleanJobTitle(job.title)} at ${job.company}` }} onClose={() => setTailoring(null)} /></div>}

@@ -51,24 +51,20 @@ export default async function JobsAdminPage() {
           <Link href="/" className="text-sm font-semibold text-slate-500 hover:text-indigo-600">← All apps</Link>
           <Link href="/jobs/analytics" className="rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Student activity →</Link>
         </div>
-        <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-slate-900">Job Search setup</h1>
+        <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-slate-900">Setup</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Students search for the roles they want. Here you set the limits, choose the portals and switch the student board on.
+          Student limits, job portals, the AI interviewer and system health, each in one place.
           {!isLeader && " You have view-only access."}
         </p>
-        <AdminClient canEdit={isLeader} />
-
-        {collegeId && <InterviewerSetting collegeId={collegeId} current={(college?.interviewer_persona as string | undefined) ?? "female"} canEdit={isLeader} />}
-
-        {collegeId && <VideoAccessPanel collegeId={collegeId} canEdit={isLeader} deepReady={deepReady} />}
-
-        {snapshot && (
-          <section id="system-health" className="mt-12 scroll-mt-6 border-t border-slate-200 pt-10">
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-900">System health and tech help</h2>
-            <p className="mt-1 text-sm text-slate-500">Live status of the whole platform, the errors it recorded, and step-by-step fixes. Ask Techie Hustle whenever something looks wrong.</p>
-            <div className="mt-5"><HealthPanel snapshot={snapshot} collegeId={collegeId} canManage={isLeader} /></div>
-          </section>
-        )}
+        <AdminClient canEdit={isLeader}
+          interviewer={collegeId ? <div className="space-y-6 [&>section]:mt-0">
+            <InterviewerSetting collegeId={collegeId} current={(college?.interviewer_persona as string | undefined) ?? "female"} canEdit={isLeader} />
+            <VideoAccessPanel collegeId={collegeId} canEdit={isLeader} deepReady={deepReady} />
+          </div> : null}
+          health={snapshot ? <div id="system-health">
+            <p className="mb-5 text-sm text-slate-500">Live status of the whole platform, the errors it recorded, and step-by-step fixes. Ask Techie Hustle whenever something looks wrong.</p>
+            <HealthPanel snapshot={snapshot} collegeId={collegeId} canManage={isLeader} />
+          </div> : null} />
       </div>
     </main>
   );

@@ -29,6 +29,8 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
   const [known, setKnown] = useState<string[]>([]);
   const [studied, setStudied] = useState<string[]>([]);
   const started = useRef(false);
+  const [quota, setQuota] = useState<{ limit: number; left: number; next_at: string | null } | null>(null);
+  useEffect(() => { void createClient().rpc("resume_ai_status").then(({ data }) => { if (data) setQuota(data as { limit: number; left: number; next_at: string | null }); }); }, [made, error]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (copyFrom && !started.current) { started.current = true; void make(); } }, []);
 
@@ -96,7 +98,7 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
           </fieldset>}
           {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}{onPlainCopy && way === "saved" && <> <button type="button" onClick={onPlainCopy} className="font-semibold underline">Copy it as it is and change it myself</button></>}</p>}
           <button disabled={busy !== null} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-70">{busy ? <><Loader2 size={16} className="animate-spin" /> Rewriting, this takes about a minute</> : "Make it ATS-friendly"}</button>
-          <p className="mt-3 text-xs leading-5 text-slate-500">OpenAI reads your old resume to write the new one. We do not keep the old file.</p>
+          <p className="mt-3 text-xs leading-5 text-slate-500">{quota && <b className="text-slate-700">AI rewrites left in the last 24 hours: {quota.left} of {quota.limit}. </b>}OpenAI reads your old resume to write the new one. We do not keep the old file.</p>
         </form>
       ) : (
         <div>
