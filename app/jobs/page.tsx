@@ -159,9 +159,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       const fits = (j: JobRow) => { if (exp === null) return true; const e = expOf(j); return (e.min === null || e.min <= exp) && (e.max === null || e.max >= exp); };
       // the blue box narrows the saved posts; related words count ("sales" finds "BDE"), best matches first
       const score = narrowMatcher(q);
-      const textOf = (j: JobRow) => `${j.title ?? ""} ${j.company ?? ""} ${j.description ?? ""}`;
-      jobs = ((data ?? []) as JobRow[]).filter((j) => (!category || fieldOf(j) === category) && fits(j) && (!score || score(textOf(j)) > 0) && !looksForeign(String(j.description ?? "") + " " + String(j.city ?? "")));
-      if (score) jobs.sort((a, b) => score(textOf(b)) - score(textOf(a)));
+      const rank = (j: JobRow) => (score ? score(String(j.title ?? ""), `${j.company ?? ""} ${j.description ?? ""}`) : 1);
+      jobs = ((data ?? []) as JobRow[]).filter((j) => (!category || fieldOf(j) === category) && fits(j) && rank(j) > 0 && !looksForeign(String(j.description ?? "") + " " + String(j.city ?? "")));
+      if (score) jobs.sort((a, b) => rank(b) - rank(a));
     }
     if (!q) jobs.sort((a, b) => FIELD_ORDER.indexOf(fieldOf(a)) - FIELD_ORDER.indexOf(fieldOf(b)) || Number(a.city === "India") - Number(b.city === "India"));
     // with an experience chosen: posts that state a fitting experience first, then those that state none
@@ -273,7 +273,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="ml-2 font-bold text-indigo-700 underline">Clear filters and show all</Link>
           </div>
         ) : (
-          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? (exp !== null ? `${total} hiring post${total === 1 ? "" : "s"}: ${jobs.filter(stated).length} say they fit your experience, ${jobs.filter((j) => !stated(j)).length} do not mention experience` : `${total} hiring post${total === 1 ? "" : "s"}, grouped by field`) : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
+          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "No hot hiring posts yet.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? (exp !== null ? `${total} hiring post${total === 1 ? "" : "s"}: ${jobs.filter(stated).length} say they fit your experience, ${jobs.filter((j) => !stated(j)).length} do not mention experience` : q ? `${total} hiring post${total === 1 ? "" : "s"} for “${q}”, best matches first` : `${total} hiring post${total === 1 ? "" : "s"}, grouped by field`) : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
         )}
 
         {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectable} scope={scope} page={page} pages={pages} />}
@@ -281,9 +281,10 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           {(jobs ?? []).map((job, idx) => {
             const field = fieldOf(job);
             // hot posts are grouped by field, or, with an experience chosen, by whether the post states one
-            const groupOf = (j: JobRow) => (exp !== null ? (stated(j) ? "stated" : "unstated") : fieldOf(j));
+            // a search typed in the blue box shows the best matches first, without field headings
+            const groupOf = (j: JobRow) => (exp !== null ? (stated(j) ? "stated" : "unstated") : q ? "" : fieldOf(j));
             const group = groupOf(job);
-            const newGroup = type === "hot" && (idx === 0 || groupOf(jobs[idx - 1]) !== group);
+            const newGroup = type === "hot" && group !== "" && (idx === 0 || groupOf(jobs[idx - 1]) !== group);
             const groupLabel = group === "stated" ? (exp === 0 ? "Open to freshers, as the post says" : `Fits ${exp} ${exp === 1 ? "year" : "years"} of experience, as the post says`) : group === "unstated" ? "Experience not mentioned in the post: read it before applying" : (FIELD_LABEL[field] ?? "Other");
             const hotYears = type === "hot" ? (() => { const e = expOf(job); return years(e.min, e.max); })() : null;
             const act = byJob.get(job.id as string);

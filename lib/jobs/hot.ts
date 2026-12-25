@@ -62,18 +62,25 @@ const labelWith = (label: string, city: City | null) => (city ? `${label} · ${c
 // one search per three role phrases, one per line; the database sends each line to LinkedIn as its own search
 export const presetQuery = (p: Preset, city: City | null = null) => [p.terms.slice(0, 3), p.terms.slice(3, 6)].filter((t) => t.length).map((t) => buildQuery(`(${t.map(quote).join(" OR ")})`, false, city)).join("\n");
 
-// The blue "Narrow down" box: which saved posts fit what the student typed. A word counts when the post has it or,
-// for a field word such as "sales", one of the field's own role words ("BDE", "business development").
-export function narrowMatcher(raw: string): ((text: string) => number) | null {
+// The blue "Narrow down" box: which saved posts fit what the student typed, and how well.
+// The post's title decides: a word counts when the title has it or, for a field word such as "sales", one of the
+// field's own role words ("BDE", "business development"). A post whose title fits nothing still counts only when its
+// text has the whole phrase typed (a company such as "HDFC" is usually named only in the text).
+export function narrowMatcher(raw: string): ((title: string, text: string) => number) | null {
   const GENERIC = new Set(["executive", "manager", "officer", "associate", "specialist", "staff", "trainee", "lead", "senior", "junior"]);
-  const toks = tokensOf(cleanKeyword(raw)).filter((t) => !GENERIC.has(t));
+  const phrase = cleanKeyword(raw).toLowerCase();
+  const toks = tokensOf(phrase).filter((t) => !GENERIC.has(t));
   if (!toks.length) return null;
   const has = (text: string, w: string) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(text);
   const groups = toks.map((t) => {
     const p = PRESETS.find((x) => [x.key, x.label.toLowerCase(), ...x.aliases].some((a) => keyOf(a) === t));
     return [t, ...(p ? [...p.terms, ...p.aliases].map((x) => x.toLowerCase()) : [])];
   });
-  return (text: string) => groups.filter((g) => g.some((w) => has(text, w))).length;
+  return (title: string, text: string) => {
+    const inTitle = groups.filter((g) => g.some((w) => has(title, w))).length;
+    const whole = phrase.length >= 3 && has(`${title} ${text}`, phrase);
+    return inTitle ? inTitle * 10 + (has(title, phrase) ? 5 : 0) + (whole ? 1 : 0) : whole ? 3 : 0;
+  };
 }
 
 // ---- normalising a typed keyword so repeats of the same search are recognised ----
