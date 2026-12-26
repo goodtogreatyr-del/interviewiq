@@ -100,13 +100,11 @@ export default function JobFilters({ hot, hk, hq, facets, values, searched, past
             <select name="portal" value={portal} onChange={(e) => setPortal(e.target.value)} className={field}><option value="">All portals</option>{REGULAR_PORTALS.map((p) => <option key={p} value={p}>{PORTAL_NAMES[p]}</option>)}</select>
           </label>
           <label className={label}>Field<select name="category" defaultValue={values.category} className={field}><option value="">All fields</option>{Object.entries(FIELD_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          {can.experience && <Experience value={values.exp} />}
-          {can.salary && <Salary value={values.salary} />}
-          {can.salary && <label className={label}>Show first<select name="sort" defaultValue={values.sort} className={field}><option value="new">Newest</option><option value="salary">Highest salary</option></select></label>}
+          <Experience value={values.exp} />
+          <Salary value={values.salary} />
+          <label className={label}>Show first<select name="sort" defaultValue={values.sort} className={field}><option value="new">Newest</option><option value="salary">Highest salary</option></select></label>
         </div>
-        {(missing || partial) && (
-          <p className="mt-3 text-xs leading-5 text-slate-500">{missing ? `Most ${name} jobs do not state ${missing}, so ${missing.includes(" or ") ? "those filters are" : "that filter is"} not shown.` : `If a job does not state experience or salary, that filter is ignored for it. The job still appears, marked “not mentioned”.`}</p>
-        )}
+        <p className="mt-3 text-xs leading-5 text-slate-500">Salary shows only jobs that state at least that salary. Experience also keeps jobs that do not mention it (most LinkedIn jobs), after the ones that fit, marked “not mentioned”.</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"><Search size={16} /> Apply filters</button>
           <Link href={`/jobs${keep.size ? `?${keep.toString()}` : ""}`} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">Clear filters</Link>

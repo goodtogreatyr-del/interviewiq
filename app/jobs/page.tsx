@@ -84,13 +84,16 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const can = supportOf(facets, portal); // a detail this portal does not give is neither shown as a filter nor applied
   const number = (v: string) => (v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null);
   const hotAsked = one(sp.type) === "hot";
-  const exp = hotAsked || can.experience ? number(one(sp.exp)) : null;
-  const minSalary = !hotAsked && can.salary ? number(one(sp.salary)) : null;
+  // the blue box is always offered. Salary keeps only jobs that state at least that salary; experience also keeps jobs
+  // that state none (most LinkedIn jobs), after the ones that fit, marked "not mentioned"
+  void can;
+  const exp = number(one(sp.exp));
+  const minSalary = !hotAsked ? number(one(sp.salary)) : null;
   // "Find jobs on the portals" has its own portal and experience (sp, se): they go to the scrapers only.
   // The blue box has its own portal, experience and salary, which filter the jobs already found. The two never mix.
   const searchPortal = REGULAR_PORTALS.includes(one(sp.sp)) ? one(sp.sp) : "";
   const askExp = searchPortal === "linkedin" ? null : number(one(sp.se));
-  const sort = !hotAsked && can.salary && one(sp.sort) === "salary" ? "salary" : "new";
+  const sort = !hotAsked && one(sp.sort) === "salary" ? "salary" : "new";
   const type = one(sp.type) === "hot" ? "hot" : "regular";
   const hk = presetByKey(one(sp.hk)) ? one(sp.hk) : "";
   const hq = !hk ? cleanKeyword(one(sp.hq)) : "";
@@ -120,7 +123,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       qb = qb.or(`posted_date.gte.${since},and(posted_date.is.null,first_seen.gte.${since}T00:00:00+05:30)`);
     }
     // a job that states no salary (or no experience, above) is not dropped: that filter is simply ignored for it
-    if (minSalary !== null) qb = qb.or(`salary_max.gte.${minSalary},and(salary_max.is.null,salary_min.gte.${minSalary}),has_salary.is.false`);
+    if (minSalary !== null) qb = qb.or(`salary_max.gte.${minSalary},and(salary_max.is.null,salary_min.gte.${minSalary})`);
     return qb;
   };
   const regTotal = REGULAR_PORTALS.reduce((n, p) => n + (facets.portals[p]?.jobs ?? 0), 0);
