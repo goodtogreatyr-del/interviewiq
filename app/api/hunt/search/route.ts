@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   );
   if (!res.ok) {
     const advanced = /advanced|upgrade|free plan/i.test(JSON.stringify(res.data));
-    return NextResponse.json({ error: advanced ? "Your Apollo plan does not allow this filter (the 'company is hiring for' filter needs a paid Apollo plan). Remove it, or upgrade Apollo." : res.error }, { status: 400 });
+    return NextResponse.json({ error: advanced ? "The “Companies hiring now for these roles” filter is not available on the current plan. Clear that box and search again." : res.error }, { status: 400 });
   }
 
   const people = [...(res.data.people ?? []), ...(res.data.contacts ?? [])];

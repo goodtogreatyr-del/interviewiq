@@ -201,8 +201,9 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
                     <input className={`${input} mt-1`} value={locations} onChange={(e) => setLocations(e.target.value)} placeholder="India, Delhi, Mumbai" /></label>
                   <label className="block text-xs font-semibold text-slate-600">Keywords (optional)
                     <input className={`${input} mt-1`} value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="banking, FMCG" /></label>
-                  <label className="block text-xs font-semibold text-slate-600 md:col-span-2">Only companies that have open jobs for these titles (needs a paid Apollo plan; not a company name)
-                    <input className={`${input} mt-1`} value={hiring} onChange={(e) => setHiring(e.target.value)} placeholder="Management Trainee, Graduate Engineer Trainee" /></label>
+                  <label className="block text-xs font-semibold text-slate-600 md:col-span-2">Companies hiring now for these roles (optional)
+                    <input className={`${input} mt-1`} value={hiring} onChange={(e) => setHiring(e.target.value)} placeholder="Roles, not company names: Management Trainee, Graduate Engineer Trainee" />
+                    <span className="mt-1 block font-normal text-slate-400">Shows people only at companies that have open jobs for these roles right now.</span></label>
                 </div>
                 {domain && <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">Only people at {domain} <button type="button" onClick={() => setDomain("")} aria-label="Clear company">✕</button></div>}
                 <div className="mt-4"><div className="text-xs font-semibold text-slate-600">Seniority</div>
