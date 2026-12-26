@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Award, Briefcase, Building2, GraduationCap, Lock } from "lucide-react";
+import { Award, Briefcase, Building2, GraduationCap, Lock, Megaphone } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { PLATFORM_NAME, PLATFORM_TAGLINE } from "@/lib/platform";
 
@@ -53,6 +53,16 @@ export default async function Home() {
       badge: !isTeam && !jobsOpen ? "Coming soon" : undefined,
       cta: isTeam ? "Manage job search" : "Browse jobs",
       tone: "bg-emerald-600"
+    },
+    {
+      title: isTeam ? "Campus Job Board" : "Opportunity Hub",
+      text: isTeam
+        ? "Post the jobs your team sources: paste or upload the JD, check the details, push to students, receive applications and email them to employers."
+        : "Jobs your placement team found for you. Apply with the right CV, make a CV for the job, and track every application.",
+      icon: <Megaphone size={26} />,
+      href: isTeam ? "/board" : "/opportunities",
+      cta: isTeam ? "Open Campus Job Board" : "See opportunities",
+      tone: "bg-violet-600"
     },
     ...(isTeam
       ? [{

@@ -49,13 +49,17 @@ export async function revoke(refresh: string) {
 
 const word = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, "utf8").toString("base64")}?=`);
 const wrap = (b64: string) => b64.replace(/.{1,76}/g, "$&\r\n");
-// one plain-text email with the resume attached, in the form Gmail's API expects
-export function mime(to: string, subject: string, body: string, file: { name: string; data: Buffer }): string {
+// one plain-text email with the resume (or several CVs) attached, in the form Gmail's API expects
+export function mime(to: string, subject: string, body: string, file: { name: string; data: Buffer } | Array<{ name: string; data: Buffer; type?: string }>): string {
   const cut = `iq${randomBytes(12).toString("hex")}`;
+  const files = Array.isArray(file) ? file : [file];
   const lines = [
     `To: ${to}`, `Subject: ${word(subject.replace(/[\r\n]+/g, " "))}`, "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${cut}"`, "",
     `--${cut}`, 'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", wrap(Buffer.from(body, "utf8").toString("base64")),
-    `--${cut}`, `Content-Type: application/pdf; name="${file.name}"`, `Content-Disposition: attachment; filename="${file.name}"`, "Content-Transfer-Encoding: base64", "", wrap(file.data.toString("base64")),
+    ...files.flatMap((f) => {
+      const name = f.name.replace(/["\r\n]/g, "");
+      return [`--${cut}`, `Content-Type: ${"type" in f && f.type ? f.type : "application/pdf"}; name="${word(name)}"`, `Content-Disposition: attachment; filename="${word(name)}"`, "Content-Transfer-Encoding: base64", "", wrap(f.data.toString("base64"))];
+    }),
     `--${cut}--`, "",
   ];
   return Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");

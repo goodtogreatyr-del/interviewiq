@@ -112,7 +112,7 @@ export function fileName(c: ResumeContent, targetRole: string): string {
 // ---- matching a resume to a job ----
 const FILLER = new Set(["executive", "manager", "associate", "assistant", "senior", "junior", "trainee", "officer", "specialist", "intern", "lead", "head", "and", "the", "for", "with"]);
 const wordsIn = (s: string) => s.toLowerCase().split(/[^a-z0-9+#]+/).filter((w) => w.length > 1);
-export type ResumeRef = { id: string; target_role: string; skills: string; field: string; content: ResumeContent };
+export type ResumeRef = { id: string; target_role: string; skills: string; field: string; content: ResumeContent; origin?: "job_search" | "campus" };
 
 // "Sales Execs", "sales executive" and "Executive - Sales" are one role
 const roleKey = (s: string) => [...new Set(wordsIn(s).filter((w) => !["and", "the", "for", "with", "of", "in", "job", "jobs"].includes(w)).map((w) => (w.startsWith("exec") ? "executive" : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)))].sort().join(" ");

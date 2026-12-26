@@ -29,7 +29,7 @@ export default async function EmailApplyPage({ searchParams }: { searchParams: P
     best: bestResume({ title: cleanJobTitle(String(j.title)), category: String(j.category ?? "other") }, refs)?.id ?? null,
     sent: (sent ?? []).filter((s) => s.job_id === j.id).map((s) => String(s.to_email)),
   })).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-  const cards = refs.map((r) => ({ id: r.id, role: r.target_role, name: r.content.name, phone: r.content.phone, email: r.content.email, degree: r.content.education[0]?.degree ?? "", college: r.content.education[0]?.institute ?? "", skills: skillList(r.content.skills).slice(0, 3).join(", ") }));
+  const cards = refs.map((r) => ({ id: r.id, role: r.origin === "campus" ? `${r.target_role} (Opportunity Hub)` : r.target_role, name: r.content.name, phone: r.content.phone, email: r.content.email, degree: r.content.education[0]?.degree ?? "", college: r.content.education[0]?.institute ?? "", skills: skillList(r.content.skills).slice(0, 3).join(", ") }));
   const here = `/jobs/email-apply?${new URLSearchParams({ ids: ids.join(","), ...(from && { from }) }).toString()}`;
   return (
     <JobShell active="hot" back={{ href: back, label: "Back to hot posts" }} title={`Apply by email to ${jobs.length} ${jobs.length === 1 ? "post" : "posts"}`} note="Your email goes from your own Gmail to the address the recruiter wrote in the post, with your resume attached. You read it before anything is sent.">

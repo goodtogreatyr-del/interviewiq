@@ -32,4 +32,4 @@ export const uuidList = (v: string) => [...new Set(v.split(",").filter((x) => /^
 
 // role: what the student searched, so the right resume is asked for. from: the search to go back to.
 export const applyHref = (ids: string[], role = "", from = "") => `/jobs/apply?${new URLSearchParams({ ids: ids.join(","), ...(role && { role }), ...(from && { from }) }).toString()}`;
-export const insideJobs = (v: string | undefined) => (v && /^\/jobs(\/|\?|$)/.test(v) ? v : null); // only our own job pages
+export const insideJobs = (v: string | undefined) => (v && /^\/(jobs|opportunities)(\/|\?|$)/.test(v) ? v : null); // only our own job pages (Job Search and Opportunity Hub)

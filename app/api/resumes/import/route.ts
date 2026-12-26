@@ -115,6 +115,13 @@ export async function POST(request: Request) {
     if (!data) return NextResponse.json({ error: "That job is no longer listed." }, { status: 404 });
     job = { title: String(data.title), company: String(data.company), skills: Array.isArray(data.skills) ? data.skills : [], description: data.description ? String(data.description) : null };
   }
+  // a job the placement team posted in Opportunity Hub
+  const campusId = String(form?.get("campus") ?? "");
+  if (!job && /^[0-9a-f-]{36}$/i.test(campusId)) {
+    const { data } = await supabase.from("campus_jobs").select("position, company, skills, description").eq("id", campusId).maybeSingle();
+    if (!data) return NextResponse.json({ error: "That job is no longer listed." }, { status: 404 });
+    job = { title: String(data.position), company: String(data.company), skills: Array.isArray(data.skills) ? data.skills : [], description: data.description ? String(data.description) : null };
+  }
   const target = job ? cleanJobTitle(job.title) : role;
   if (file instanceof File && file.size > 0) {
     if (file.size > MAX_FILE) return NextResponse.json({ error: "The file is larger than 4 MB. Save a smaller PDF and try again." }, { status: 413 });

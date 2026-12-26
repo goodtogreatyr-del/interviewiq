@@ -26,7 +26,7 @@ const dropDraft = (studentId: string) => { try { localStorage.removeItem(draftKe
 // "Handled X" and "Handled X." are the same point: such pairs are not shown as changes
 const alike = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9%]+/g, "") === b.toLowerCase().replace(/[^a-z0-9%]+/g, "");
 
-export default function OldResume({ mine, recent, studentId, collegeId, startRole, tail, onClose, copyFrom, onPlainCopy, job, fixedRole, ways, initialMade }: { mine: Mine[]; recent: string[]; studentId: string; collegeId: string; startRole: string; tail: string; onClose: () => void; copyFrom?: string; onPlainCopy?: () => void; job?: { id: string; label: string }; fixedRole?: boolean; ways?: Array<"file" | "text" | "saved">; initialMade?: Made }) {
+export default function OldResume({ mine, recent, studentId, collegeId, startRole, tail, onClose, copyFrom, onPlainCopy, job, fixedRole, ways, initialMade }: { mine: Mine[]; recent: string[]; studentId: string; collegeId: string; startRole: string; tail: string; onClose: () => void; copyFrom?: string; onPlainCopy?: () => void; job?: { id: string; label: string; kind?: "campus" }; fixedRole?: boolean; ways?: Array<"file" | "text" | "saved">; initialMade?: Made }) {
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
   const [role, setRole] = useState(startRole);
@@ -59,7 +59,7 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
     const form = new FormData();
     form.set("role", role.trim());
     if (studied.length) form.set("subjects", studied.join(", "));
-    if (job) form.set("job", job.id);
+    if (job) form.set(job.kind === "campus" ? "campus" : "job", job.id);
     if (way === "file") form.set("file", file!); else if (way === "text") form.set("text", text); else form.set("resume", saved);
     try {
       const res = await fetch("/api/resumes/import", { method: "POST", body: form });
@@ -74,7 +74,7 @@ export default function OldResume({ mine, recent, studentId, collegeId, startRol
     setBusy("save"); setError("");
     const content = { ...made.content, skills: [...skillList(made.content.skills), ...known].join(", ") };
     const db = createClient().from("student_resumes");
-    const { data, error: failed } = same ? await db.update({ content }).eq("id", same.id).select("id").single() : await db.insert({ student_id: studentId, college_id: collegeId, target_role: made.role, content }).select("id").single();
+    const { data, error: failed } = same ? await db.update({ content }).eq("id", same.id).select("id").single() : await db.insert({ student_id: studentId, college_id: collegeId, target_role: made.role, content, ...(job?.kind === "campus" && { origin: "campus", campus_job_id: job.id }) }).select("id").single();
     if (failed || !data) { setBusy(null); setError(failed?.message.includes("up to 12") ? failed.message : "The resume could not be saved. Please try again."); return; }
     dropDraft(studentId);
     router.push(`/jobs/resumes/${data.id}${tail}`);

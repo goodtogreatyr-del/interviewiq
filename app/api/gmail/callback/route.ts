@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const back = request.cookies.get("gmail_back")?.value ?? "/jobs?type=hot";
-  const safeBack = /^\/jobs(\/|\?|$)/.test(back) ? back : "/jobs?type=hot";
+  const safeBack = /^\/(jobs|board)(\/|\?|$)/.test(back) ? back : "/jobs?type=hot";
   const done = (result: string) => {
     const res = NextResponse.redirect(new URL(`${safeBack}${safeBack.includes("?") ? "&" : "?"}gmail=${result}`, request.url));
     res.cookies.delete({ name: "gmail_state", path: "/api/gmail" });

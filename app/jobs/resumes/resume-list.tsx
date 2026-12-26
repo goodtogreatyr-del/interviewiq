@@ -9,7 +9,7 @@ import OldResume, { readDraft, draftKey, type Draft } from "./old-resume";
 import RolePicker from "./role-picker";
 import { sameRole, type ResumeContent } from "@/lib/resume/content";
 
-export type ResumeCard = { id: string; role: string; content: ResumeContent; updated: string; left: number; used: number };
+export type ResumeCard = { id: string; role: string; content: ResumeContent; updated: string; left: number; used: number; origin?: "job_search" | "campus"; madeFor?: string };
 const small = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50";
 type Way = "file" | "saved" | "scratch";
 
@@ -124,7 +124,7 @@ export default function ResumeList({ resumes, recent, start, studentId, collegeI
         <ul className="grid gap-4 md:grid-cols-2">
           {resumes.map((r) => (
             <li key={r.id} className="rounded-2xl border border-slate-200 bg-white p-4 md:p-5">
-              <div className="flex items-start gap-3"><FileText size={20} className="mt-0.5 shrink-0 text-indigo-600" /><div className="min-w-0"><h2 className="font-bold text-slate-900">{r.role}</h2><p className="mt-0.5 text-xs leading-5 text-slate-500">Changed {new Date(r.updated).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })} · {r.used ? `used for ${r.used} ${r.used === 1 ? "application" : "applications"}` : "not used yet"}</p>
+              <div className="flex items-start gap-3"><FileText size={20} className="mt-0.5 shrink-0 text-indigo-600" /><div className="min-w-0"><h2 className="font-bold text-slate-900">{r.role}</h2><OriginBadge origin={r.origin} madeFor={r.madeFor} /><p className="mt-0.5 text-xs leading-5 text-slate-500">Changed {new Date(r.updated).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })} · {r.used ? `used for ${r.used} ${r.used === 1 ? "application" : "applications"}` : "not used yet"}</p>
                 <p className={`mt-1 text-xs font-semibold ${r.left ? "text-amber-700" : "text-emerald-700"}`}>{r.left ? `Not finished: ${r.left} ${r.left === 1 ? "thing" : "things"} still to do` : "Ready to send"}</p></div></div>
               {removing === r.id ? (
                 <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-900">Delete this resume for good? Your applications stay.<div className="mt-2 flex gap-2"><button type="button" disabled={busy} onClick={() => void remove(r.id)} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white">Yes, delete</button><button type="button" onClick={() => setRemoving(null)} className={small}>Keep it</button></div></div>
@@ -143,4 +143,11 @@ export default function ResumeList({ resumes, recent, start, studentId, collegeI
       )}
     </div>
   );
+}
+
+// Where a resume was made: here in Job Search, or in Opportunity Hub for one campus job
+export function OriginBadge({ origin, madeFor }: { origin?: string; madeFor?: string }) {
+  return origin === "campus"
+    ? <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">Made in Opportunity Hub{madeFor ? ` · ${madeFor}` : ""}</span>
+    : <span className="mt-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Made in Job Search</span>;
 }

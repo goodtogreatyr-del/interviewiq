@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.redirect(new URL("/login", request.url));
   const back = request.nextUrl.searchParams.get("back") ?? "/jobs?type=hot";
-  const safeBack = /^\/jobs(\/|\?|$)/.test(back) ? back : "/jobs?type=hot";
+  const safeBack = /^\/(jobs|board)(\/|\?|$)/.test(back) ? back : "/jobs?type=hot";
   if (!gmailConfigured()) return NextResponse.redirect(new URL(`${safeBack}${safeBack.includes("?") ? "&" : "?"}gmail=off`, request.url));
   const state = randomBytes(24).toString("base64url");
   const res = NextResponse.redirect(authUrl(state));
