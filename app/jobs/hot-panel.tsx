@@ -93,10 +93,10 @@ export default function HotPanel({ chips, activeHk, activeHq, cityText, cityErro
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><Flame size={16} className="text-orange-500" /> Find hiring posts on LinkedIn</div>
       </div>
-      <p className="mt-2 text-xs font-semibold text-slate-600">Pick one domain</p>
+      <p className="mt-2 text-xs font-semibold text-slate-600">Pick one domain, then press Search</p>
       <div className="mt-1.5 flex flex-wrap gap-2 text-xs font-semibold">
         {chips.map((c) => { const on = !custom.trim() && pickHk === c.key; return (
-          <button type="button" key={c.key} aria-pressed={on} onClick={() => { setPickHk(c.key); setCustom(""); void runSearch({ hk: c.key }); }} className={`rounded-full border px-3 py-1.5 ${on ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-700 hover:border-orange-300"}`}>
+          <button type="button" key={c.key} aria-pressed={on} onClick={() => { setPickHk(c.key); setCustom(""); setPhase("idle"); setNote(null); }} className={`rounded-full border px-3 py-1.5 ${on ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 text-slate-700 hover:border-orange-300"}`}>
             {c.label}{c.count > 0 && <span className={`ml-1 ${on ? "opacity-80" : "text-slate-400"}`}>{c.count}</span>}
             {c.state === "fresh" && <span title="Saved recently" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 align-middle" />}
           </button>); })}

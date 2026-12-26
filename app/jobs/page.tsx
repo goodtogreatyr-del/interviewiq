@@ -270,7 +270,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             fetchedAt={hotRows.find((h) => h.query_key === active?.key)?.fetched_at ?? null}
             leader={["college_admin", "placement_head"].includes(info.role ?? "")}
             keepText={`${q ? `&q=${encodeURIComponent(q)}` : ""}${exp === null ? "" : `&exp=${exp}`}`}
-            suggestions={hotRows.filter((h) => h.fetched_at && h.query_key !== active?.key).sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at))).slice(0, 12).map((h) => ({ label: h.label, count: h.post_count, fetchedAt: h.fetched_at, hk: h.query_key.startsWith("preset:") ? h.query_key.slice(7).split("@")[0] : null, hq: h.label.split(" · ")[0], city: h.query_key.includes("@") ? (h.label.split(" · ")[1] ?? "") : "" }))}
+            suggestions={hotRows.filter((h) => h.fetched_at && Date.now() - new Date(h.fetched_at).getTime() < FRESH_DAYS * 86400000 && h.query_key !== active?.key).sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at))).slice(0, 12).map((h) => ({ label: h.label, count: h.post_count, fetchedAt: h.fetched_at, hk: h.query_key.startsWith("preset:") ? h.query_key.slice(7).split("@")[0] : null, hq: h.label.split(" · ")[0], city: h.query_key.includes("@") ? (h.label.split(" · ")[1] ?? "") : "" }))}
           />
         )}
 
