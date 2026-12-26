@@ -2,13 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import {
-  AlertTriangle, BarChart3, Brain, Briefcase, Calculator, Check, ChevronRight, ClipboardCopy, Compass, FileText, Flag,
+  AlertTriangle, BarChart3, Download, Brain, Briefcase, Calculator, Check, ChevronRight, ClipboardCopy, Compass, FileText, Flag,
   GraduationCap, Lightbulb, ListTree, Mail, MessageSquare, Newspaper, NotebookPen, Puzzle, Rocket, Scale, ShieldCheck,
   Sparkles, Target, Users, X, Zap,
 } from "lucide-react";
 
+export type WeakName = { name: string; batch: string; section: string; score: number };
 export type PlanItem = {
   key: string;
+  weakCount: number; // students below 60 in this skill
+  scored: number; // students with a score in this skill
+  students: WeakName[];
+  download: string; // Excel list of these students
   skill: string;
   priority: "High" | "Medium";
   weakPct: number;
@@ -106,8 +111,8 @@ export default function PlanBoard({ college, groupKind, groups }: { college: str
             const t = tone(item.weakPct);
             const Icon = ICONS[item.key] ?? BarChart3;
             return (
-              <li key={`${group.name}-${item.key}`}>
-                <button type="button" onClick={() => setOpen({ group, item })} className="group flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 sm:gap-4 sm:px-5">
+              <li key={`${group.name}-${item.key}`} className="flex items-center">
+                <button type="button" onClick={() => setOpen({ group, item })} className="group flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 sm:gap-4 sm:px-5">
                   <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-extrabold text-slate-500">{i + 1}</span>
                   <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${t.soft} ${t.text}`}><Icon size={20} /></span>
                   <span className="min-w-0 flex-1">
@@ -119,9 +124,10 @@ export default function PlanBoard({ college, groupKind, groups }: { college: str
                       <span className={`block h-full rounded-full bg-gradient-to-r ${t.bar}`} style={{ width: `${Math.max(4, item.weakPct)}%` }} />
                     </span>
                   </span>
-                  <span className={`w-12 shrink-0 text-right text-base font-extrabold ${t.text}`}>{item.weakPct}%</span>
+                  <span className="w-20 shrink-0 text-right"><span className={`block text-base font-extrabold ${t.text}`}>{item.weakPct}%</span><span className="block text-[11px] font-semibold text-slate-500">{item.weakCount} of {item.scored}</span></span>
                   <ChevronRight size={18} className="hidden shrink-0 text-slate-300 group-hover:text-indigo-500 sm:block" />
                 </button>
+                <DownloadLink item={item} group={group.name} compact />
               </li>
             );
           })}
@@ -146,8 +152,8 @@ export default function PlanBoard({ college, groupKind, groups }: { college: str
                 const t = tone(item.weakPct);
                 const Icon = ICONS[item.key] ?? BarChart3;
                 return (
+                  <div key={item.key} className="flex flex-col gap-1.5">
                   <button
-                    key={item.key}
                     type="button"
                     onClick={() => setOpen({ group, item })}
                     className="group relative flex flex-col items-center rounded-2xl border border-slate-100 bg-slate-50/60 p-4 text-center transition hover:-translate-y-0.5 hover:border-indigo-200 hover:bg-white hover:shadow-md"
@@ -156,11 +162,14 @@ export default function PlanBoard({ college, groupKind, groups }: { college: str
                     <span className={`absolute left-3 top-3 grid h-8 w-8 place-items-center rounded-lg ${t.soft} ${t.text}`}><Icon size={16} /></span>
                     <div className="mt-5"><Ring pct={item.weakPct} color={t.ring} /></div>
                     <p className="mt-3 min-h-[2.5rem] text-sm font-bold leading-5 text-slate-900">{item.skill}</p>
-                    <p className="mt-1 text-[11px] text-slate-400">{item.ai ? "AI plan ready" : "General tip"}</p>
+                    <p className="mt-1 text-xs font-semibold text-slate-600">{item.weakCount} of {item.scored} students weak</p>
+                    <p className="mt-0.5 text-[11px] text-slate-400">{item.ai ? "AI plan ready" : "General tip"}</p>
                     <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white group-hover:bg-indigo-700">
                       {item.ai ? <Sparkles size={13} /> : <Lightbulb size={13} />} View action plan
                     </span>
                   </button>
+                  <DownloadLink item={item} group={group.name} />
+                  </div>
                 );
               })}
             </div>
@@ -189,16 +198,23 @@ function PlanModal({ college, groupKind, group, item, onClose }: { college: stri
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
   }, [onClose]);
 
+  // the list goes into the email; a very long one is cut there (email links have a size limit) and stays whole in Copy and the download
+  const line = (s: WeakName, i: number) => `${i + 1}. ${s.name}${[s.batch, s.section && `Section ${s.section}`].filter(Boolean).length ? ` (${[s.batch, s.section && `Section ${s.section}`].filter(Boolean).join(", ")})` : ""}: ${s.score}`;
+  const allLines = item.students.map(line);
+  const nameLines = allLines.length > 40 ? [...allLines.slice(0, 40), `...and ${allLines.length - 40} more. The full list is in the Excel file from the Improvement hub.`] : allLines;
   const subject = `Improvement session: ${item.skill} for ${group.name} (${college})`;
   const text = [
     `Hello,`,
     ``,
     `After the latest mock interviews at ${college}, here is the suggested improvement session for the ${group.name} ${groupKind}.`,
     ``,
-    `SKILL: ${item.skill} (${item.weakPct}% of students scored below 60)`,
+    `SKILL: ${item.skill} (${item.weakCount} of ${item.scored} students scored below 60, ${item.weakPct}%)`,
     ``,
     item.ai ? `WHAT WENT WRONG:\n${item.diagnosis}` : `FOCUS:\n${item.diagnosis}`,
     ...(item.ai ? [``, `SESSION PLAN:\n${item.session}`, ``, `STUDENT TASK (next 7 days):\n${item.practice}`, ``, `BEST LED BY:\n${item.faculty}`] : []),
+    ``,
+    `STUDENTS WHO NEED THIS SESSION (${item.weakCount}):`,
+    ...nameLines,
     ``,
     `Regards,`,
     `Placement Cell, ${college}`,
@@ -209,7 +225,7 @@ function PlanModal({ college, groupKind, group, item, onClose }: { college: stri
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(`${subject}\n\n${text}`);
+      await navigator.clipboard.writeText(`${subject}\n\n${text.replace(nameLines.join("\n"), allLines.join("\n"))}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch { /* clipboard blocked; the email button still works */ }
@@ -257,6 +273,14 @@ function PlanModal({ college, groupKind, group, item, onClose }: { college: stri
               </li>
             ))}
           </ol>
+          <div className="mt-5 rounded-2xl border border-slate-200 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-extrabold text-slate-900">Students weak in this skill: {item.weakCount} of {item.scored}</h4>
+              <DownloadLink item={item} group={group.name} />
+            </div>
+            <ol className="mt-2 max-h-48 space-y-1 overflow-y-auto text-sm text-slate-700">{item.students.map((s, i) => <li key={i} className="flex justify-between gap-3"><span>{i + 1}. {s.name} <span className="text-xs text-slate-400">{[s.batch, s.section && `Section ${s.section}`].filter(Boolean).join(" · ")}</span></span><b className="text-rose-600">{s.score}</b></li>)}</ol>
+            <p className="mt-2 text-[11px] text-slate-400">This list is included in the email to the faculty member.</p>
+          </div>
           {!item.ai && <p className="mt-4 text-xs leading-5 text-slate-400">This is a general tip. Use “Generate AI action plan” on the page to get a plan written from this group&apos;s actual interviews.</p>}
         </div>
 
@@ -281,5 +305,16 @@ function PlanModal({ college, groupKind, group, item, onClose }: { college: stri
         </div>
       </div>
     </div>
+  );
+}
+
+// The Excel list of the students who are weak in one skill of one group.
+function DownloadLink({ item, group, compact = false }: { item: PlanItem; group: string; compact?: boolean }) {
+  if (!item.weakCount) return null;
+  return (
+    <a href={item.download} aria-label={`Download the ${item.weakCount} students weak in ${item.skill}, ${group}`} title="Download these students (Excel)"
+      className={compact ? "mr-3 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 hover:border-indigo-300 hover:text-indigo-700 sm:mr-4" : "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"}>
+      <Download size={compact ? 16 : 14} />{!compact && ` Download ${item.weakCount} ${item.weakCount === 1 ? "student" : "students"}`}
+    </a>
   );
 }

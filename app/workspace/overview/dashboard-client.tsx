@@ -95,7 +95,7 @@ export default function DashboardClient({ data }: { data: DashData }) {
     return list.sort((a, b) => Number(b.name === "HR interviews") - Number(a.name === "HR interviews") || a.name.localeCompare(b.name));
   }, [scoped, detailKind, groupBy, search, people]);
 
-  if (!data.students.length) return <p className={`${card} p-10 text-center text-sm text-slate-600`}>No students have enrolled yet. Invite them from the <Link href="/workspace/students" className="font-semibold text-indigo-600">Students</Link> page.</p>;
+  if (!data.students.length) return <p className={`${card} p-10 text-center text-sm text-slate-600`}>No students have enrolled yet. Invite them from the <Link href="/workspace/students" className="font-semibold text-indigo-600">Admin Students</Link> page.</p>;
 
   return (
     <div className="space-y-6">

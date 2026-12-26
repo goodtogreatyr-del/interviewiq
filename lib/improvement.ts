@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { contextLabel, type CollegeReport, type Track } from "@/lib/growth";
+import { contextLabel, skillLabels, WEAK_BELOW, type CollegeReport, type Track } from "@/lib/growth";
+import { PRESENCE_LABELS } from "@/lib/interviews/presence";
 
 type SessionRel = {
   interview_type: string;
@@ -88,4 +89,52 @@ export function groupOfFor(by: string) {
 export function fingerprintOf(rows: CollegeReport[]): string {
   const newest = rows.reduce((m, r) => (r.created_at > m ? r.created_at : m), "");
   return `${rows.length}|${newest}`;
+}
+
+// ---- who is weak in which skill: the names behind each percentage ----
+// Same rules as the heatmap and the action plan: the latest report per student within a group, weak below 60.
+export type WeakStudent = { studentId: string; score: number; date: string };
+export type SkillWeak = { key: string; label: string; scored: number; weak: WeakStudent[] };
+
+export function weakByGroup(reports: CollegeReport[], track: Track, by: string): Map<string, SkillWeak[]> {
+  const labels: Record<string, string> = { ...skillLabels(track) };
+  for (const [k, l] of Object.entries(PRESENCE_LABELS)) labels[`presence:${k}`] = `${l} (on camera)`;
+  const groupOf = groupOfFor(by);
+  const latest = new Map<string, CollegeReport>();
+  for (const r of reports) {
+    if (r.track !== track) continue;
+    const k = `${r.studentId}|${groupOf(r)}`;
+    const prev = latest.get(k);
+    if (!prev || prev.created_at < r.created_at) latest.set(k, r);
+  }
+  const rowsBy = new Map<string, CollegeReport[]>();
+  for (const r of latest.values()) rowsBy.set(groupOf(r), [...(rowsBy.get(groupOf(r)) ?? []), r]);
+  const score = (r: CollegeReport, key: string) => {
+    const v = key.startsWith("presence:") ? r.presence_scores?.[key.slice(9)] : r.rubric_scores?.[key];
+    return typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null;
+  };
+  const out = new Map<string, SkillWeak[]>();
+  for (const [group, rows] of rowsBy) {
+    out.set(group, Object.entries(labels).map(([key, label]) => {
+      const scored = rows.map((r) => ({ r, v: score(r, key) })).filter((x): x is { r: CollegeReport; v: number } => x.v !== null);
+      const weak = scored.filter((x) => x.v < WEAK_BELOW).map((x) => ({ studentId: x.r.studentId, score: x.v, date: x.r.created_at })).sort((a, b) => a.score - b.score);
+      return { key, label, scored: scored.length, weak };
+    }).filter((s) => s.scored > 0));
+  }
+  return out;
+}
+
+export type StudentInfo = { name: string; email: string; batch: string; section: string };
+// Names for the lists. Row-level security decides whom a staff member may see.
+export async function loadStudentInfo(supabase: SupabaseClient, collegeId: string): Promise<Map<string, StudentInfo>> {
+  const { data: batches } = await supabase.from("college_batches").select("id, name").eq("college_id", collegeId);
+  const batchNames = new Map((batches ?? []).map((b) => [b.id as string, b.name as string]));
+  const out = new Map<string, StudentInfo>();
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await supabase.from("student_profiles").select("id, full_name, email, section, batch_id").eq("college_id", collegeId).order("id").range(from, from + 999);
+    if (error) break;
+    for (const s of data ?? []) out.set(s.id as string, { name: String(s.full_name ?? ""), email: String(s.email ?? ""), batch: s.batch_id ? batchNames.get(s.batch_id as string) ?? "" : "No batch", section: String(s.section ?? "") });
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
 }

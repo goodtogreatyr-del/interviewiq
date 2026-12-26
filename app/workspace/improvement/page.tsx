@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, ClipboardList, TrendingUp } from "lucide-react";
+import { ArrowLeft, ClipboardList, Download, TrendingUp } from "lucide-react";
 import SkillHeatmap from "@/components/skill-heatmap";
 import { WorkspaceSidebar } from "@/components/workspace-shell";
 import { createClient } from "@/lib/supabase/server";
@@ -9,7 +9,7 @@ import {
   type GroupBy,
   type Track,
 } from "@/lib/growth";
-import { fingerprintOf, groupOfFor, latestPerStudent, loadCollegeReports } from "@/lib/improvement";
+import { fingerprintOf, groupOfFor, latestPerStudent, loadCollegeReports, loadStudentInfo, weakByGroup } from "@/lib/improvement";
 import GeneratePlanButton from "./generate-plan-button";
 import PlanBoard, { type PlanGroup } from "./action-card";
 
@@ -68,10 +68,11 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
   const membership = memberships[0];
   const collegeId = membership.college_id as string;
 
-  const [collegeResult, loaded, plansResult] = await Promise.all([
+  const [collegeResult, loaded, plansResult, people] = await Promise.all([
     supabase.from("colleges").select("name").eq("id", collegeId).maybeSingle(),
     loadCollegeReports(supabase, collegeId),
     supabase.from("improvement_plans").select("group_name, fingerprint, updated_at, plan").eq("college_id", collegeId).eq("track", track).eq("group_by", by),
+    loadStudentInfo(supabase, collegeId),
   ]);
 
   if (collegeResult.error || loaded.error) {
@@ -95,6 +96,10 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
   const topGaps = overall ? [...overall.skills].filter((s) => s.n > 0 && s.weakPct >= 30).sort((a, b) => b.weakPct - a.weakPct).slice(0, 3) : [];
   const actionGroups = groups.filter((g) => g.actions.length > 0);
 
+  // the students behind each percentage, for the counts, the downloads and the email to faculty
+  const weak = weakByGroup(reports, track, by);
+  const trackParam = track === "HR" ? "hr" : "domain";
+  const download = (group?: string, skill?: string) => `/api/workspace/weak-students?${new URLSearchParams({ track: trackParam, by, ...(group && { group }), ...(skill && { skill }) }).toString()}`;
   const planGroups: PlanGroup[] = actionGroups.map((group) => {
     const stored = storedPlans.get(group.name);
     const fresh = !!stored && stored.fingerprint === fingerprintOf(latestPerStudent(reports, track, groupOf, group.name));
@@ -105,8 +110,13 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
       summary: fresh ? stored?.plan.summary ?? "" : "",
       items: group.actions.map((action) => {
         const ai = fresh ? stored?.plan.actions?.find((a) => a.key === action.key) : undefined;
+        const w = weak.get(group.name)?.find((x) => x.key === action.key);
         return {
           key: action.key,
+          weakCount: w?.weak.length ?? 0,
+          scored: w?.scored ?? 0,
+          students: (w?.weak ?? []).map((x) => { const p = people.get(x.studentId); return { name: p?.name || "Student", batch: p?.batch ?? "", section: p?.section ?? "", score: x.score }; }),
+          download: download(group.name, action.key),
           skill: action.label,
           priority: action.priority,
           weakPct: action.weakPct,
@@ -180,6 +190,8 @@ export default async function ImprovementHubPage({ searchParams }: { searchParam
             <section className="mt-6">
               <h2 className="flex items-center gap-2 font-bold text-slate-900"><ClipboardList size={18} className="text-indigo-600" /> Action plan for faculty</h2>
               <p className="mt-1 text-sm text-slate-500">Top two weak skills for each {groupTitle.toLowerCase()}, with a suggested session. Tap any skill to open its full plan and email it to a faculty member.</p>
+              <a href={download()} className="mt-3 inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"><Download size={16} /> Download weak students for every skill ({track === "HR" ? "HR" : "Domain"}, by {groupTitle.toLowerCase()})</a>
+              <p className="mt-1 text-xs text-slate-400">One Excel file: a summary of how many students are weak in each skill of each {groupTitle.toLowerCase()}, then their names, emails, batch, section and score.</p>
               {isLeader ? <GeneratePlanButton track={track} by={by} hasPlans={storedPlans.size > 0} /> : <p className="mt-2 text-xs text-slate-400">The admin or placement head can generate the AI plan.</p>}
               {actionGroups.length === 0 ? (
                 <p className="mt-3 rounded-xl bg-white p-4 text-sm text-slate-500">No group has a skill that is weak for 30% or more of its students.</p>
