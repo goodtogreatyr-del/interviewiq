@@ -30,8 +30,12 @@ export async function POST(request: Request) {
   const hiring = list(b.hiringFor);
   if (hiring.length) body.q_organization_job_titles = hiring;
   if (domains.length) body.q_organization_domains_list = domains;
+  // Apollo's people search has no company-name filter of its own; a company name in the keywords finds the people
+  // who work there ("chairman" + "JIMS" gives the chairmen of the JIMS institutes)
   const keywords = typeof b.keywords === "string" ? b.keywords.trim().slice(0, 120) : "";
-  if (keywords) body.q_keywords = keywords;
+  const company = typeof b.company === "string" ? b.company.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+  const q = [company, keywords].filter(Boolean).join(" ");
+  if (q) body.q_keywords = q;
 
   const res = await apollo<{ people?: ApolloPerson[]; contacts?: ApolloPerson[]; total_entries?: number; pagination?: { total_entries?: number } }>(
     key, "POST", "/mixed_people/api_search", body

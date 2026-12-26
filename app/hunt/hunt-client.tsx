@@ -38,6 +38,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
   const [locations, setLocations] = useState("India");
   const [hiring, setHiring] = useState("");
   const [keywords, setKeywords] = useState("");
+  const [company, setCompany] = useState("");
   const [domain, setDomain] = useState("");
   const [autoRun, setAutoRun] = useState(0);
 
@@ -59,7 +60,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
     try {
       const res = await fetch("/api/hunt/search", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ titles: csv(titles), seniorities, sizes, locations: csv(locations), hiringFor: csv(hiring), keywords, domains: domain ? [domain] : [], page: p }),
+        body: JSON.stringify({ titles: csv(titles), seniorities, sizes, locations: csv(locations), hiringFor: csv(hiring), keywords, company, domains: domain ? [domain] : [], page: p }),
       });
       const data = await res.json();
       setSearched(true);
@@ -73,13 +74,13 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
   }, [autoRun]);
   function findContactsAt(d: string) {
     setTitles("Founder, Co-Founder, CEO, CHRO, HR Head, Talent Acquisition Head");
-    setSeniorities([]); setSizes([]); setHiring(""); setKeywords(""); setDomain(d);
+    setSeniorities([]); setSizes([]); setHiring(""); setKeywords(""); setCompany(""); setDomain(d);
     setTab("find"); setPeople([]); setAutoRun((n) => n + 1);
   }
 
   function findHrAt(company: string) {
     setTitles("CHRO, HR Head, Talent Acquisition Head, HR Manager, Campus Hiring");
-    setSeniorities([]); setSizes([]); setHiring(""); setDomain(""); setKeywords(company);
+    setSeniorities([]); setSizes([]); setHiring(""); setDomain(""); setKeywords(""); setCompany(company);
     setTab("find"); setPeople([]); setAutoRun((n) => n + 1);
   }
 
@@ -194,12 +195,14 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
                 <div className="grid gap-4 md:grid-cols-2">
                   <label className="block text-xs font-semibold text-slate-600">Job title (separate with commas) *
                     <input className={`${input} mt-1`} value={titles} onChange={(e) => setTitles(e.target.value)} placeholder="CHRO, HR Head, Talent Acquisition Head" /></label>
+                  <label className="block text-xs font-semibold text-slate-600">Company name (optional)
+                    <input className={`${input} mt-1`} value={company} onChange={(e) => setCompany(e.target.value)} placeholder="For example: JIMS, HDFC Bank, Infosys" /></label>
                   <label className="block text-xs font-semibold text-slate-600">Location of the person
                     <input className={`${input} mt-1`} value={locations} onChange={(e) => setLocations(e.target.value)} placeholder="India, Delhi, Mumbai" /></label>
-                  <label className="block text-xs font-semibold text-slate-600">Company is hiring for these job titles (needs paid Apollo)
-                    <input className={`${input} mt-1`} value={hiring} onChange={(e) => setHiring(e.target.value)} placeholder="Management Trainee, Graduate Engineer Trainee" /></label>
                   <label className="block text-xs font-semibold text-slate-600">Keywords (optional)
                     <input className={`${input} mt-1`} value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="banking, FMCG" /></label>
+                  <label className="block text-xs font-semibold text-slate-600 md:col-span-2">Only companies that have open jobs for these titles (needs a paid Apollo plan; not a company name)
+                    <input className={`${input} mt-1`} value={hiring} onChange={(e) => setHiring(e.target.value)} placeholder="Management Trainee, Graduate Engineer Trainee" /></label>
                 </div>
                 {domain && <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">Only people at {domain} <button type="button" onClick={() => setDomain("")} aria-label="Clear company">✕</button></div>}
                 <div className="mt-4"><div className="text-xs font-semibold text-slate-600">Seniority</div>
