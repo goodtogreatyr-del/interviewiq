@@ -36,7 +36,6 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
   const [seniorities, setSeniorities] = useState<string[]>([]);
   const [sizes, setSizes] = useState<string[]>([]);
   const [locations, setLocations] = useState("India");
-  const [hiring, setHiring] = useState("");
   const [keywords, setKeywords] = useState("");
   const [company, setCompany] = useState("");
   const [domain, setDomain] = useState("");
@@ -60,7 +59,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
     try {
       const res = await fetch("/api/hunt/search", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ titles: csv(titles), seniorities, sizes, locations: csv(locations), hiringFor: csv(hiring), keywords, company, domains: domain ? [domain] : [], page: p }),
+        body: JSON.stringify({ titles: csv(titles), seniorities, sizes, locations: csv(locations), keywords, company, domains: domain ? [domain] : [], page: p }),
       });
       const data = await res.json();
       setSearched(true);
@@ -74,13 +73,13 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
   }, [autoRun]);
   function findContactsAt(d: string) {
     setTitles("Founder, Co-Founder, CEO, CHRO, HR Head, Talent Acquisition Head");
-    setSeniorities([]); setSizes([]); setHiring(""); setKeywords(""); setCompany(""); setDomain(d);
+    setSeniorities([]); setSizes([]); setKeywords(""); setCompany(""); setDomain(d);
     setTab("find"); setPeople([]); setAutoRun((n) => n + 1);
   }
 
   function findHrAt(company: string) {
     setTitles("CHRO, HR Head, Talent Acquisition Head, HR Manager, Campus Hiring");
-    setSeniorities([]); setSizes([]); setHiring(""); setDomain(""); setKeywords(""); setCompany(company);
+    setSeniorities([]); setSizes([]); setDomain(""); setKeywords(""); setCompany(company);
     setTab("find"); setPeople([]); setAutoRun((n) => n + 1);
   }
 
@@ -201,9 +200,6 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
                     <input className={`${input} mt-1`} value={locations} onChange={(e) => setLocations(e.target.value)} placeholder="India, Delhi, Mumbai" /></label>
                   <label className="block text-xs font-semibold text-slate-600">Keywords (optional)
                     <input className={`${input} mt-1`} value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="banking, FMCG" /></label>
-                  <label className="block text-xs font-semibold text-slate-600 md:col-span-2">Companies hiring now for these roles (optional)
-                    <input className={`${input} mt-1`} value={hiring} onChange={(e) => setHiring(e.target.value)} placeholder="Roles, not company names: Management Trainee, Graduate Engineer Trainee" />
-                    <span className="mt-1 block font-normal text-slate-400">Shows people only at companies that have open jobs for these roles right now.</span></label>
                 </div>
                 {domain && <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">Only people at {domain} <button type="button" onClick={() => setDomain("")} aria-label="Clear company">✕</button></div>}
                 <div className="mt-4"><div className="text-xs font-semibold text-slate-600">Seniority</div>
