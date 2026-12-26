@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import KpiLabel from "@/components/kpi-label";
 import { dayText, durationText, kpisFor, scoreOf, timeText, typeText, type ReportEntry, type ReportTab } from "@/lib/reports";
 import { MODE_LABELS } from "@/lib/interviews/modes";
 
@@ -65,7 +66,7 @@ export default function KpiCompare({ tab, list, onOpenReport }: { tab: ReportTab
               <Fragment key={r.key}>
                 {r.group && r.group !== rows[i - 1]?.group && <tr><th colSpan={shown.length + 2} className="border-t border-slate-100 bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-500"><span className="sticky left-3">{r.group}</span></th></tr>}
                 <tr>
-                  <th scope="row" className={`${sticky} px-2 py-1 sm:px-3 text-xs font-medium leading-4 text-slate-700 sm:text-sm sm:leading-5`}>{r.label}</th>
+                  <th scope="row" className={`${sticky} px-2 py-1 sm:px-3 text-xs font-medium leading-4 text-slate-700 sm:text-sm sm:leading-5`}><KpiLabel k={r.key} label={r.label} /></th>
                   {cells(r.values)}
                   {shown.length > 1 && <td className="p-2 text-center text-xs"><Delta {...ends(r.values)} /></td>}
                 </tr>

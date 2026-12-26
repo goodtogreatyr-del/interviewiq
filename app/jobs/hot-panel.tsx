@@ -14,7 +14,7 @@ const ago = (iso: string | null) => {
   return m < 2 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 
-export type HotSuggestion = { label: string; count: number; fetchedAt: string | null; hk: string | null };
+export type HotSuggestion = { label: string; count: number; fetchedAt: string | null; hk: string | null; hq: string; city: string };
 
 // One form for the Hot tab. A domain chip or a typed role, skill or company, plus the city, become the LinkedIn search.
 // Experience is read from each post afterwards, because LinkedIn post search has no experience filter.
@@ -87,7 +87,6 @@ export default function HotPanel({ chips, activeHk, activeHq, cityText, cityErro
   })();
   const tone: Record<string, string> = { slate: "border-slate-200 bg-slate-50 text-slate-700", orange: "border-orange-200 bg-orange-50 text-orange-800", emerald: "border-emerald-200 bg-emerald-50 text-emerald-800", amber: "border-amber-200 bg-amber-50 text-amber-900", red: "border-red-200 bg-red-50 text-red-700" };
 
-  const keep = `${cityText ? `&city=${encodeURIComponent(cityText)}` : ""}${keepText}`;
   const field = "rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500";
   return (
     <section className="mt-4 rounded-2xl border border-orange-200 bg-white p-4 shadow-soft">
@@ -112,7 +111,7 @@ export default function HotPanel({ chips, activeHk, activeHq, cityText, cityErro
       {suggestions.length > 0 && (
         <div className="mt-3 rounded-xl bg-slate-50 p-3">
           <p className="text-xs font-semibold text-slate-700">Already searched by students. Opens at once, no new search:</p>
-          <div className="mt-2 flex flex-wrap gap-2">{suggestions.map((x) => <Link key={x.label} href={`/jobs?type=hot&${x.hk ? `hk=${x.hk}` : `hq=${encodeURIComponent(x.label)}`}${keep}`} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-orange-400">{x.label} <span className="text-slate-400">{x.count} · {ago(x.fetchedAt)}</span></Link>)}</div>
+          <div className="mt-2 flex flex-wrap gap-2">{suggestions.map((x) => <Link key={x.label} href={`/jobs?type=hot&${x.hk ? `hk=${x.hk}` : `hq=${encodeURIComponent(x.hq)}`}${x.city ? `&city=${encodeURIComponent(x.city)}` : ""}${keepText}`} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-orange-400">{x.label} <span className="text-slate-400">{x.count} · {ago(x.fetchedAt)}</span></Link>)}</div>
         </div>
       )}
       {banner && (

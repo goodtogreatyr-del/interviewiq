@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import KpiLabel from "@/components/kpi-label";
 import VideoSetup, { UploadStatus } from "./video-setup";
 import { useVideoInterview } from "./use-video-interview";
 import VideoReport from "@/components/video-report";
@@ -362,7 +363,7 @@ export default function DomainVoiceInterview({
           <h4 className="font-semibold text-slate-900">Domain competency scores</h4>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {Object.entries(assessment.rubric_scores).map(([key, score]) => <div key={key} className="rounded-xl bg-slate-50 p-3">
-              <div className="flex justify-between gap-3 text-sm"><span className="text-slate-700">{rubricLabels[key] ?? key}</span><strong className="text-slate-900">{score}/100</strong></div>
+              <div className="flex justify-between gap-3 text-sm"><KpiLabel k={key} label={rubricLabels[key] ?? key} className="text-slate-700" /><strong className="text-slate-900">{score}/100</strong></div>
               <div className="mt-2 h-2 rounded-full bg-slate-200"><div className="h-2 rounded-full bg-indigo-600" style={{ width: `${Math.max(0, Math.min(100, score))}%` }} /></div>
             </div>)}
           </div>

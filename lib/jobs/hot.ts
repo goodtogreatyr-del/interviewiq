@@ -103,11 +103,15 @@ export function tokensOf(text: string): string[] {
 }
 export const keyOf = (text: string) => tokensOf(text).join(" ");
 
-const presetKeys = PRESETS.map((p) => ({ preset: p, keys: new Set([p.label, p.key, ...p.aliases, ...p.terms].map(keyOf).filter(Boolean)) }));
-// "digital marketing executive" contains the preset phrase "digital marketing", so the Marketing posts already answer it
-const coveredBy = (toks: string[]) => presetKeys.find(({ keys }) => [...keys].some((k) => {
+// A typed keyword reuses a domain's saved posts only when that domain's search really asked LinkedIn for it:
+// its name or one of its search phrases. Aliases ("seo", "data") are never searched, so "SEO" or "data annotation"
+// get their own search instead of showing Marketing or Data & analytics posts that do not answer them.
+const presetKeys = PRESETS.map((p) => ({ preset: p, keys: new Set([p.label, p.key, ...p.terms].map(keyOf).filter(Boolean)) }));
+// "digital marketing executive" contains the search phrase "digital marketing", so the Marketing posts already answer it.
+// Only phrases of two words or more count here: "analytics" alone must not swallow "marketing analytics".
+const coveredBy = (toks: string[]) => presetKeys.find(({ preset }) => preset.terms.map(keyOf).some((k) => {
   const kt = k.split(" ");
-  return kt.every((t) => toks.includes(t)) && toks.length <= kt.length + 1;
+  return kt.length >= 2 && kt.every((t) => toks.includes(t)) && toks.length <= kt.length + 1;
 }))?.preset;
 
 export type Resolved = { key: string; label: string; query: string; terms: string[]; presetKey: string | null; reusedFrom: string | null; city: City | null };

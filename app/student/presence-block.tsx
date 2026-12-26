@@ -1,6 +1,7 @@
 "use client";
 
 import { Camera } from "lucide-react";
+import KpiLabel from "@/components/kpi-label";
 import { MODE_LABELS, clock } from "@/lib/interviews/modes";
 import { DELIVERY_DIMENSIONS, DELIVERY_LABELS, PRESENCE_DIMENSIONS, PRESENCE_LABELS, type PresenceData } from "@/lib/interviews/presence";
 
@@ -15,7 +16,7 @@ function Bars({ title, keys, labels, values }: { title: string; keys: readonly s
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         {shown.map((k) => (
           <div key={k} className="rounded-xl bg-white p-3">
-            <div className="flex justify-between gap-3 text-sm"><span className="text-slate-700">{labels[k]}</span><strong className="text-slate-900">{values[k] as number}/100</strong></div>
+            <div className="flex justify-between gap-3 text-sm"><KpiLabel k={k} label={labels[k]} className="text-slate-700" /><strong className="text-slate-900">{values[k] as number}/100</strong></div>
             <div className="mt-2 h-2 rounded-full bg-slate-200"><div className={`h-2 rounded-full ${colour(values[k] as number)}`} style={{ width: `${values[k] as number}%` }} /></div>
           </div>
         ))}

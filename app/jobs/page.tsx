@@ -86,9 +86,10 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const hotAsked = one(sp.type) === "hot";
   const exp = hotAsked || can.experience ? number(one(sp.exp)) : null;
   const minSalary = !hotAsked && can.salary ? number(one(sp.salary)) : null;
-  // what the portals are asked for, even where the saved jobs rarely state it
-  const askExp = number(one(sp.exp));
-  const askSalary = number(one(sp.salary));
+  // "Find jobs on the portals" has its own portal and experience (sp, se): they go to the scrapers only.
+  // The blue box has its own portal, experience and salary, which filter the jobs already found. The two never mix.
+  const searchPortal = REGULAR_PORTALS.includes(one(sp.sp)) ? one(sp.sp) : "";
+  const askExp = searchPortal === "linkedin" ? null : number(one(sp.se));
   const sort = !hotAsked && can.salary && one(sp.sort) === "salary" ? "salary" : "new";
   const type = one(sp.type) === "hot" ? "hot" : "regular";
   const hk = presetByKey(one(sp.hk)) ? one(sp.hk) : "";
@@ -213,7 +214,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const tabTotal = type === "hot" ? hotTotal : regTotal;
   const pages = type === "hot" ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", hk, hq, q, company, days: days === FRESH_DAYS ? "" : days, city, category, portal, exp: exp ?? "", salary: minSalary ?? "", sort })) {
+  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", hk, hq, q, company, days: days === FRESH_DAYS ? "" : days, sp: searchPortal, se: askExp ?? "", city, category, portal, exp: exp ?? "", salary: minSalary ?? "", sort })) {
     if (v !== "" && v !== "new") params.set(k, String(v));
   }
   const pageHref = (p: number) => `/jobs?${new URLSearchParams([...params, ["page", String(p)]]).toString()}`;
@@ -223,8 +224,13 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     exp !== null && { key: "exp", text: exp === 0 ? "Fresher" : `${exp} ${exp === 1 ? "year" : "years"} experience` },
     minSalary !== null && { key: "salary", text: `${minSalary} LPA or more` },
   ].filter(Boolean) as { key: string; text: string }[];
-  const { data: past } = type === "regular" ? await supabase.from("job_searches").select("role").order("times_requested", { ascending: false }).limit(200) : { data: null };
-  const searched = [...new Set((past ?? []).map((x) => String(x.role)))];
+  const { data: pastRoles } = type === "regular" ? await supabase.from("job_searches").select("role").order("times_requested", { ascending: false }).limit(200) : { data: null };
+  const searched = [...new Set((pastRoles ?? []).map((x) => String(x.role)))];
+  // "Already searched by students": the latest searches of the last 7 days, one per role and city
+  const { data: recent } = type === "regular" ? await supabase.from("job_searches").select("role, city, last_requested_at").gte("last_requested_at", new Date(Date.now() - 7 * 86400000).toISOString()).order("last_requested_at", { ascending: false }).limit(60) : { data: null };
+  const latest = new Map<string, { role: string; city: string; at: string }>();
+  for (const x of recent ?? []) { const k = `${String(x.role).toLowerCase()}|${String(x.city ?? "").toLowerCase()}`; if (!latest.has(k)) latest.set(k, { role: String(x.role), city: String(x.city ?? ""), at: String(x.last_requested_at) }); }
+  const past = [...latest.values()].filter((x) => !(x.role.toLowerCase() === q.toLowerCase() && x.city.toLowerCase() === city.toLowerCase())).slice(0, 10);
   const { data: mine } = isTeam ? { data: null } : await supabase.from("job_student_actions").select("job_id").eq("applied", true);
   // hot posts that name an email address: these can get the CV by email, in bulk
   const emailable = type === "hot" && !isTeam ? jobs.filter((j) => emailsIn(String(j.description ?? "")).length > 0).map((j) => ({ id: j.id as string, title: String(j.title), portal: String(j.portal) })) : [];
@@ -261,12 +267,12 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             fetchedAt={hotRows.find((h) => h.query_key === active?.key)?.fetched_at ?? null}
             leader={["college_admin", "placement_head"].includes(info.role ?? "")}
             keepText={`${q ? `&q=${encodeURIComponent(q)}` : ""}${exp === null ? "" : `&exp=${exp}`}`}
-            suggestions={hotRows.filter((h) => !h.query_key.includes("@") && h.post_count > 0 && h.query_key !== active?.key).sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at))).slice(0, 8).map((h) => ({ label: h.label, count: h.post_count, fetchedAt: h.fetched_at, hk: h.query_key.startsWith("preset:") ? h.query_key.slice(7) : null }))}
+            suggestions={hotRows.filter((h) => h.fetched_at && h.query_key !== active?.key).sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at))).slice(0, 12).map((h) => ({ label: h.label, count: h.post_count, fetchedAt: h.fetched_at, hk: h.query_key.startsWith("preset:") ? h.query_key.slice(7).split("@")[0] : null, hq: h.label.split(" · ")[0], city: h.query_key.includes("@") ? (h.label.split(" · ")[1] ?? "") : "" }))}
           />
         )}
 
         <JobFilters key={params.toString()} hot={type === "hot"} hk={hk} hq={hq} facets={facets}
-          searched={searched} values={{ q, company, days: String(days), city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />
+          searched={searched} past={past} values={{ q, company, days: String(days), sp: searchPortal, se: askExp === null ? "" : String(askExp), city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />
         {type === "regular" && cityError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{cityError} The city was left out of this search.</p>}
         {chips.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold">
@@ -275,7 +281,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           </div>
         )}
 
-        {type === "regular" && searchWords(q).length > 0 && !cityError && <LiveSearch key={`${q}|${cityLike}|${company}|${portal}|${askExp}|${askSalary}|${days}`} role={q} city={cityLike} company={company} portal={portal} exp={askExp} salary={askSalary} days={days} />}
+        {type === "regular" && searchWords(q).length > 0 && !cityError && <LiveSearch key={`${q}|${cityLike}|${company}|${searchPortal}|${askExp}|${days}`} role={q} city={cityLike} company={company} portal={searchPortal} exp={askExp} salary={null} days={days} />}
 
         {total === 0 && hasFilters && tabTotal > 0 && (type !== "hot" || active) ? (
           <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

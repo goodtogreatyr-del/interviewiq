@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import KpiLabel from "@/components/kpi-label";
 import { Lightbulb, TrendingUp, X } from "lucide-react";
 import type { Growth, SkillGrowth, SkillStatus } from "@/lib/growth";
 import { tipFor } from "@/lib/skill-tips";
@@ -107,7 +108,7 @@ function SkillRow({ skill, onTips }: { skill: SkillGrowth; onTips: (s: SkillGrow
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 md:grid-cols-[200px_minmax(0,1fr)_52px_172px_auto] md:gap-4">
       <div className="order-1">
-        <div className="text-sm font-semibold text-slate-800">{skill.label}</div>
+        <div className="text-sm font-semibold text-slate-800"><KpiLabel k={skill.id} label={skill.label} /></div>
         <div className="text-[11px] text-slate-500">{skill.count} {skill.count === 1 ? "interview" : "interviews"}</div>
       </div>
       <span className={`order-2 inline-flex w-fit justify-self-end rounded-full px-2.5 py-1 text-xs font-semibold md:order-4 md:justify-self-start ${cfg.chip}`}>{cfg.label(skill)}</span>
