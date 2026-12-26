@@ -192,7 +192,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
                 <div className="grid gap-4 md:grid-cols-2">
-                  <label className="block text-xs font-semibold text-slate-600">Job title (separate with commas) *
+                  <label className="block text-xs font-semibold text-slate-600">Job title (separate with commas; leave empty to see a company’s HR team)
                     <input className={`${input} mt-1`} value={titles} onChange={(e) => setTitles(e.target.value)} placeholder="CHRO, HR Head, Talent Acquisition Head" /></label>
                   <label className="block text-xs font-semibold text-slate-600">Company name (optional)
                     <input className={`${input} mt-1`} value={company} onChange={(e) => setCompany(e.target.value)} placeholder="For example: JIMS, HDFC Bank, Infosys" /></label>
