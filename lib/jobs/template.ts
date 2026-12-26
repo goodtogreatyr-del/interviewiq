@@ -13,6 +13,11 @@ export type TemplateContext = {
   days: number;
   linkedin_date: string;
   posted_limit: string;
+  // student search filters; empty means the actor is not asked to filter
+  company: string;
+  companies: string[];
+  exp_level: number | null;
+  salary_bands: string[];
 };
 
 export function buildContext(opts: {
@@ -35,7 +40,11 @@ export function buildContext(opts: {
     max_jobs: opts.maxJobs,
     days,
     linkedin_date: days <= 1 ? "past24Hours" : days <= 7 ? "pastWeek" : "pastMonth",
-    posted_limit: days <= 1 ? "24h" : days <= 7 ? "week" : "month"
+    posted_limit: days <= 1 ? "24h" : days <= 7 ? "week" : "month",
+    company: "",
+    companies: [],
+    exp_level: null,
+    salary_bands: []
   };
 }
 
@@ -79,3 +88,7 @@ export function fillTemplate(template: unknown, ctx: TemplateContext): Record<st
   const filled = fill(template, ctx as unknown as Record<string, unknown>);
   return filled && typeof filled === "object" && !Array.isArray(filled) ? (filled as Record<string, unknown>) : {};
 }
+
+// Naukri's salary bands (lakhs a year). "At least 5 LPA" asks for every band that can reach 5 or more.
+const BANDS: [string, number][] = [["0to3", 3], ["3to6", 6], ["6to10", 10], ["10to15", 15], ["15to25", 25], ["25to50", 50], ["50to75", 75], ["75to100", 100], ["100to500", 500], ["501", Infinity]];
+export const salaryBands = (min: number | null | undefined): string[] => (typeof min === "number" && min > 0 ? BANDS.filter(([, top]) => top > min).map(([b]) => b) : []);

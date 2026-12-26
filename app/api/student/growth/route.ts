@@ -84,7 +84,7 @@ export async function GET() {
   const views = [
     ...(hr.length ? [{ id: "HR", label: "HR", growth: buildGrowth(hr) }] : []),
     ...(dom.length ? [{ id: "DOMAIN", label: names.length > 1 ? "All domains" : `Domain: ${names[0]}`, growth: buildGrowth(dom) }] : []),
-    ...(names.length > 1 ? names.map((n) => ({ id: `d:${n}`, label: n, growth: buildGrowth(dom.filter((r) => r.domain === n)) })) : []),
+    ...names.map((n) => ({ id: `d:${n}`, label: n, growth: buildGrowth(dom.filter((r) => r.domain === n)) })),
   ];
   return NextResponse.json({ growth: buildGrowth(reports), views });
 }

@@ -105,8 +105,8 @@ export default function StudentPortal() {
         </div>
 
         <div className={view === "reports" ? "mt-6 space-y-6" : "hidden"}>
-          <ReportExplorer heading="My reports" note="See the overall picture first, then open any interview. Everything reads from oldest to latest." />
-          <GrowthDashboard />
+          <ReportExplorer heading="My reports" note="See the overall picture first, then open any interview. Everything reads from oldest to latest. Each tab shows only its own interviews and growth."
+            growth={(tab, domain) => <GrowthDashboard track={tab} domain={domain} />} />
         </div>
 
         <div className={view === "practise" ? "" : "hidden"}>

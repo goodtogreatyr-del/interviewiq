@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import FullReport from "./full-report";
 import KpiCompare from "./kpi-compare";
@@ -15,17 +15,20 @@ const TABS: Array<{ id: ReportTab; label: string; empty: string }> = [
 ];
 
 // The one report view of INTERVIEWIQ. A student sees their own; the placement team passes a student id.
-export default function ReportExplorer({ studentId, openInterview, heading, note }: { studentId?: string; openInterview?: string; heading: string; note: string }) {
+// growth: a student's own growth for the open tab and chip, shown under that tab's reports (never mixed with the others)
+export default function ReportExplorer({ studentId, openInterview, heading, note, growth }: { studentId?: string; openInterview?: string; heading: string; note: string; growth?: (tab: ReportTab, domain: string, version: number) => ReactNode }) {
   const [entries, setEntries] = useState<ReportEntry[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<ReportTab | null>(null);
   const [domain, setDomain] = useState("all");
   const [open, setOpen] = useState<string | null>(openInterview ?? null);
+  const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    setVersion((v) => v + 1);
     try {
       const response = await fetch(`/api/reports/explorer${studentId ? `?student=${studentId}` : ""}`, { cache: "no-store" });
       const data = await response.json();
@@ -111,6 +114,8 @@ export default function ReportExplorer({ studentId, openInterview, heading, note
           </div>
         </>
       )}
+
+      {growth && entries && (full.length > 0 || videos.length > 0) && <div key={`${active}-${domain}-${version}`}>{growth(active, domain, version)}</div>}
 
       {opened && <FullReport key={opened.id} entry={opened} onClose={() => setOpen(null)} onChanged={() => void load()} />}
     </section>

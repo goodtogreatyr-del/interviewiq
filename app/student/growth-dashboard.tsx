@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Lightbulb, RefreshCw, TrendingUp, X } from "lucide-react";
+import { Lightbulb, TrendingUp, X } from "lucide-react";
 import type { Growth, SkillGrowth, SkillStatus } from "@/lib/growth";
 import { tipFor } from "@/lib/skill-tips";
 
@@ -174,10 +174,11 @@ function SkillGroup({ title, note, skills, onTips }: { title: string; note: stri
   );
 }
 
-export default function GrowthDashboard() {
+// Growth for the tab the student is on in My reports, so nothing is mixed:
+// HR tab: HR interviews only. Domain tab: the domain chosen there (or all domains). Video tab: on-camera skills only.
+export default function GrowthDashboard({ track, domain }: { track: "HR" | "DOMAIN" | "VIDEO"; domain: string }) {
   const [all, setAll] = useState<Growth | null>(null);
   const [views, setViews] = useState<View[]>([]);
-  const [viewId, setViewId] = useState<string | null>(null);
   const [tipSkill, setTipSkill] = useState<SkillGrowth | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -211,67 +212,54 @@ export default function GrowthDashboard() {
     };
   }, [load]);
 
-  // one kind at a time: HR, all domains, or one domain
-  const view = views.find((v) => v.id === viewId) ?? views[0] ?? null;
-  const growth = all && all.counts.total === 0 ? all : view?.growth ?? null;
-  const skills = growth ? [...growth.skills].sort((a, b) => STATUS[a.status].order - STATUS[b.status].order || a.latest - b.latest) : [];
-  // Combined skills first (they are scored in both interviews), then HR, then Domain.
-  const groups = {
-    interview: skills.filter((s) => s.tag !== "On camera"),
-    camera: skills.filter((s) => s.tag === "On camera"),
-  };
-  const kind = view?.id === "HR" ? "HR" : "Domain";
+  const byId = (id: string) => views.find((v) => v.id === id) ?? null;
+  // which interviews this tab is about
+  const view: View | null = track === "HR" ? byId("HR")
+    : track === "DOMAIN" ? (domain === "all" ? byId("DOMAIN") : byId(`d:${domain}`))
+    : domain === "all" ? (all ? { id: "ALL", label: "All interviews", growth: all } : null) : domain === "HR" ? byId("HR") : byId(`d:${domain}`);
+  const growth = view?.growth ?? null;
+  const sorted = growth ? [...growth.skills].sort((a, b) => STATUS[a.status].order - STATUS[b.status].order || a.latest - b.latest) : [];
+  const skills = track === "VIDEO" ? sorted.filter((s) => s.tag === "On camera") : sorted.filter((s) => s.tag !== "On camera");
+  const name = track === "HR" ? "HR interviews" : track === "DOMAIN" ? (domain === "all" ? "Domain interviews" : `${domain} interviews`) : "On camera";
+  const title = track === "VIDEO" ? `My growth on camera${domain !== "all" ? `: ${domain} interviews` : ""}` : `My growth in ${name}`;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="growth-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="growth-heading" className="flex items-center gap-2 text-xl font-bold text-slate-900"><TrendingUp size={20} className="text-indigo-600" /> My growth</h2>
-          <p className="mt-1 text-sm text-slate-500">Your scores over time, and which weak skills you have fixed.</p>
-        </div>
-        <button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh</button>
-      </div>
+    <div className="mt-9 border-t border-slate-200 pt-6" aria-labelledby="growth-heading">
+      <h3 id="growth-heading" className="flex items-center gap-2 text-base font-bold text-slate-900"><TrendingUp size={18} className="text-indigo-600" /> {title}</h3>
+      <p className="mt-1 text-xs leading-5 text-slate-500">{track === "VIDEO" ? "What the camera showed over time, and what to work on. Only interviews with the camera on count here." : "Your scores over time, and which weak skills you have fixed."}</p>
 
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-      {loading && !growth && !error && <p className="mt-4 text-sm text-slate-500">Loading your growth summary…</p>}
-
-      {growth && growth.counts.total === 0 && (
-        <div className="mt-5 rounded-xl bg-slate-50 p-5 text-sm leading-6 text-slate-600">
-          <p className="font-semibold text-slate-800">Your growth picture starts with your first assessed interview.</p>
-          <p className="mt-1">Complete an interview and generate its assessment. After two or more interviews you will see trends and which weak spots you have fixed.</p>
-        </div>
+      {loading && !all && !error && <p className="mt-4 text-sm text-slate-500">Loading your growth summary…</p>}
+      {!loading && !error && (!growth || skills.length === 0) && (
+        <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">{track === "VIDEO" ? "Growth on camera starts after an assessed interview with the camera on." : "Your growth here starts with your first assessed interview of this kind."}</p>
       )}
 
-      {growth && growth.counts.total > 0 && views.length > 0 && (
-        <div role="tablist" aria-label="Which interviews" className="mt-5 flex flex-wrap gap-2">
-          {views.map((v) => <button key={v.id} type="button" role="tab" aria-selected={view?.id === v.id} onClick={() => setViewId(v.id)} className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold ${view?.id === v.id ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 text-slate-700 hover:border-indigo-300"}`}>{v.label} <span className={view?.id === v.id ? "text-indigo-100" : "text-slate-400"}>{v.growth.counts.total}</span></button>)}
-        </div>
-      )}
-
-      {growth && growth.counts.total > 0 && (
+      {growth && skills.length > 0 && (
         <>
-          <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
-            <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Assessed interviews</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{growth.counts.total}</div><div className="mt-0.5 text-xs text-slate-500">{view?.label ?? ""}</div></div>
-            <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Score: first → latest</div><TrackChange growth={growth} /><div className="mt-1 text-[11px] text-slate-400">{view?.id.startsWith("d:") ? `${view.label} interviews only` : "This kind only"}</div></div>
-            <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Weak skills</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{growth.fixedCount} fixed</div><div className="mt-0.5 text-xs text-slate-500">{growth.openCount} still open</div></div>
-          </div>
+          {track !== "VIDEO" && (
+            <>
+              <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Assessed interviews</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{growth.counts.total}</div><div className="mt-0.5 text-xs text-slate-500">{name}</div></div>
+                <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Score: first → latest</div><TrackChange growth={growth} /></div>
+                <div className="rounded-xl bg-slate-50 p-3 sm:p-4"><div className="text-xs font-semibold text-slate-500">Weak skills</div><div className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl">{skills.filter((s) => s.status === "fixed").length} fixed</div><div className="mt-0.5 text-xs text-slate-500">{skills.filter((s) => s.status === "repeated" || s.status === "needs_work").length} still open</div></div>
+              </div>
+              <Trend points={growth.interviews} />
+            </>
+          )}
 
-          <Trend points={growth.interviews} />
-
-          <details open className="mt-6 rounded-xl border border-slate-200 p-4">
-            <summary className="cursor-pointer text-sm font-bold text-slate-900">Which skills are fixed, improving or still weak</summary>
+          <div className="mt-6 rounded-xl border border-slate-200 p-4">
+            <h4 className="text-sm font-bold text-slate-900">Which skills are fixed, improving or still weak</h4>
             <p className="mt-1 text-xs text-slate-500">Bar = your latest score out of 100. The dark notch is your first score, so a notch behind the bar means you improved. The pink part of the track is below 60, which needs work.</p>
             <p className="mt-1 text-xs font-semibold text-indigo-700">Press “How to improve” on any skill for practical steps you can start today.</p>
-            <SkillGroup title={`${view?.label ?? kind} interview skills`} note={kind === "HR" ? "how you come across" : "your subject and business thinking"} skills={groups.interview} onTips={setTipSkill} />
-            <SkillGroup title="On camera" note="only from interviews where you used the camera" skills={groups.camera} onTips={setTipSkill} />
+            <SkillGroup title={track === "VIDEO" ? "On camera" : `${name.replace(/ interviews$/, "")} interview skills`} note={track === "VIDEO" ? "only from interviews where you used the camera" : track === "HR" ? "how you come across" : "your subject and business thinking"} skills={skills} onTips={setTipSkill} />
             <ul className="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
               <li><span className="font-semibold text-rose-700">Still weak</span> = below 60 in that many interviews. <span className="font-semibold text-amber-700">Weak</span> = below 60 so far.</li>
               <li><span className="font-semibold text-sky-700">Improving</span> = going up. <span className="font-semibold text-emerald-700">Fixed</span> = was weak, now 70 or more. <span className="font-semibold text-emerald-700">Strong</span> = 70 or more.</li>
             </ul>
-          </details>
+          </div>
         </>
       )}
       {tipSkill && <TipsDialog skill={tipSkill} onClose={() => setTipSkill(null)} onPractise={() => { setTipSkill(null); window.dispatchEvent(new Event("interviewiq:go-practise")); }} />}
-    </section>
+    </div>
   );
 }

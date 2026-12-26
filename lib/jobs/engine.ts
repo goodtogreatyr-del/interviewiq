@@ -1,5 +1,5 @@
 import { startRun, getRun, getItems, apifyConfigured } from "./apify";
-import { buildContext, fillTemplate } from "./template";
+import { buildContext, fillTemplate, salaryBands } from "./template";
 
 import { mapRow, type CleanJob } from "./mappers";
 
@@ -38,14 +38,20 @@ type Pending = {
   dataset_id: string | null; input: Record<string, unknown> | null; max_items: number | null;
   actor_id: string | null; field_map: Record<string, unknown> | null; template?: unknown;
 };
-type Fill = { keyword: string; cities: string[]; days: number; max_jobs: number; last_day: boolean };
+type Fill = { keyword: string; cities: string[]; days: number; max_jobs: number; last_day: boolean; company?: string | null; exp?: number | null; salary?: number | null };
 
 // A student search is stored as plain facts. The request for the actor is made here, from the source's own template.
 export function searchInput(template: unknown, fill: Fill): Record<string, unknown> {
   const city = fill.cities[0] ?? "";
-  const ctx = buildContext({ keyword: fill.keyword, city, cities: fill.cities, expMin: 0, expMax: 3, maxJobs: fill.max_jobs, days: fill.days });
+  // no experience chosen: fresher to 3 years, as before; a chosen experience asks for jobs that fit exactly that
+  const exp = typeof fill.exp === "number" ? fill.exp : null;
+  const company = (fill.company ?? "").trim();
+  const ctx = buildContext({ keyword: fill.keyword, city, cities: fill.cities, expMin: exp ?? 0, expMax: exp ?? 3, maxJobs: fill.max_jobs, days: fill.days });
   // LinkedIn only knows 24 hours, a week or a month
-  return fillTemplate(template, { ...ctx, linkedin_date: fill.last_day ? "past24Hours" : "pastWeek" });
+  return fillTemplate(template, {
+    ...ctx, company, companies: company ? [company] : [], exp_level: exp, salary_bands: salaryBands(fill.salary),
+    linkedin_date: fill.last_day || fill.days <= 1 ? "past24Hours" : "pastWeek"
+  });
 }
 
 export type QueuedRun = { plan_id: string | null; source_id: string; kind: string; keyword: string; max_items: number; input: Record<string, unknown> };

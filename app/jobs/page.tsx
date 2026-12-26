@@ -73,7 +73,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   }
 
   const q = safe(one(sp.q));
-  const nq = one(sp.type) === "hot" ? "" : safe(one(sp.nq)); // "Narrow down the jobs below": words in the saved jobs
+  // "Find jobs on the portals" also asks for a company and how fresh the jobs must be; the list below follows the same choice
+  const company = one(sp.type) === "hot" ? "" : safe(one(sp.company)).slice(0, 40);
+  const days = one(sp.type) !== "hot" && ["1", "3"].includes(one(sp.days)) ? Number(one(sp.days)) : FRESH_DAYS;
   const city = safe(one(sp.city));
   const category = CATEGORIES.includes(one(sp.category)) ? one(sp.category) : "";
   const portal = REGULAR_PORTALS.includes(one(sp.portal)) ? one(sp.portal) : "";
@@ -84,6 +86,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const hotAsked = one(sp.type) === "hot";
   const exp = hotAsked || can.experience ? number(one(sp.exp)) : null;
   const minSalary = !hotAsked && can.salary ? number(one(sp.salary)) : null;
+  // what the portals are asked for, even where the saved jobs rarely state it
+  const askExp = number(one(sp.exp));
+  const askSalary = number(one(sp.salary));
   const sort = !hotAsked && can.salary && one(sp.sort) === "salary" ? "salary" : "new";
   const type = one(sp.type) === "hot" ? "hot" : "regular";
   const hk = presetByKey(one(sp.hk)) ? one(sp.hk) : "";
@@ -103,14 +108,14 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     if (part === "title") for (const f of titleFilters(words)) qb = qb.or(f);
     else for (const w of words) qb = qb.filter("search_text", "imatch", w);
     if (part === "rest" && words.length) qb = qb.or(notInTitle(words));
-    for (const w of searchWords(nq)) qb = qb.filter("search_text", "imatch", w); // company, skill or any word, all of them
+    if (company) qb = qb.ilike("company", `%${company}%`);
     // hot posts often name no place: they stay, shown after the city matches
     if (cityLike && !cityError) qb = qb.or([...(/\bncr\b/i.test(cityLike) ? NCR : NCR.includes(cityLike) ? [cityLike, "Delhi NCR"] : [cityLike]).map((c) => `city.ilike.%${c}%`), ...(type === "hot" ? ["city.eq.India"] : [])].join(","));
     if (exp !== null && type === "regular") qb = qb.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
     {
       // the date on the card; the day we found the job only when the portal gave no date
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-      const since = new Date(Date.parse(`${today}T00:00:00Z`) - FRESH_DAYS * 86400000).toISOString().slice(0, 10);
+      const since = new Date(Date.parse(`${today}T00:00:00Z`) - (type === "hot" ? FRESH_DAYS : days) * 86400000).toISOString().slice(0, 10);
       qb = qb.or(`posted_date.gte.${since},and(posted_date.is.null,first_seen.gte.${since}T00:00:00+05:30)`);
     }
     // a job that states no salary (or no experience, above) is not dropped: that filter is simply ignored for it
@@ -204,17 +209,17 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const byJob = new Map((actions ?? []).map((a) => [a.job_id, a]));
 
   const total = count;
-  const hasFilters = Boolean(q || nq || city || category || portal || exp !== null || minSalary !== null);
+  const hasFilters = Boolean(q || company || days !== FRESH_DAYS || city || category || portal || exp !== null || minSalary !== null);
   const tabTotal = type === "hot" ? hotTotal : regTotal;
   const pages = type === "hot" ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", hk, hq, q, nq, city, category, portal, exp: exp ?? "", salary: minSalary ?? "", sort })) {
+  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", hk, hq, q, company, days: days === FRESH_DAYS ? "" : days, city, category, portal, exp: exp ?? "", salary: minSalary ?? "", sort })) {
     if (v !== "" && v !== "new") params.set(k, String(v));
   }
   const pageHref = (p: number) => `/jobs?${new URLSearchParams([...params, ["page", String(p)]]).toString()}`;
   const without = (key: string) => { const x = new URLSearchParams(params); x.delete(key); const qs = x.toString(); return qs ? `/jobs?${qs}` : "/jobs"; };
   const chips = [
-    q && { key: "q", text: `“${q}”` }, nq && { key: "nq", text: `with “${nq}”` }, type === "regular" && city && { key: "city", text: city }, portal && { key: "portal", text: PORTALS[portal] }, category && { key: "category", text: FIELD_LABEL[category] },
+    q && { key: "q", text: `“${q}”` }, company && { key: "company", text: `at “${company}”` }, days !== FRESH_DAYS && { key: "days", text: days === 1 ? "Posted in the last 24 hours" : `Posted in the last ${days} days` }, type === "regular" && city && { key: "city", text: city }, portal && { key: "portal", text: PORTALS[portal] }, category && { key: "category", text: FIELD_LABEL[category] },
     exp !== null && { key: "exp", text: exp === 0 ? "Fresher" : `${exp} ${exp === 1 ? "year" : "years"} experience` },
     minSalary !== null && { key: "salary", text: `${minSalary} LPA or more` },
   ].filter(Boolean) as { key: string; text: string }[];
@@ -261,7 +266,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         )}
 
         <JobFilters key={params.toString()} hot={type === "hot"} hk={hk} hq={hq} facets={facets}
-          searched={searched} values={{ q, nq, city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />
+          searched={searched} values={{ q, company, days: String(days), city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />
         {type === "regular" && cityError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{cityError} The city was left out of this search.</p>}
         {chips.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold">
@@ -270,15 +275,15 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           </div>
         )}
 
-        {type === "regular" && searchWords(q).length > 0 && !cityError && <LiveSearch key={`${q}|${cityLike}`} role={q} city={cityLike} />}
+        {type === "regular" && searchWords(q).length > 0 && !cityError && <LiveSearch key={`${q}|${cityLike}|${company}|${portal}|${askExp}|${askSalary}|${days}`} role={q} city={cityLike} company={company} portal={portal} exp={askExp} salary={askSalary} days={days} />}
 
         {total === 0 && hasFilters && tabTotal > 0 && (type !== "hot" || active) ? (
           <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            {type === "hot" ? <>Nothing matches these filters, but this tab has <b>{tabTotal}</b> hiring {tabTotal === 1 ? "post" : "posts"} without them. Try a broader role.</> : <>No saved job from the last {FRESH_DAYS} days matches yet. New jobs from the portals will appear here if they are found. You can also try a broader role or remove a filter.</>}
+            {type === "hot" ? <>Nothing matches these filters, but this tab has <b>{tabTotal}</b> hiring {tabTotal === 1 ? "post" : "posts"} without them. Try a broader role.</> : <>No saved job from the last {days === 1 ? "24 hours" : `${days} days`} matches yet. New jobs from the portals will appear here if they are found. You can also try a broader role or remove a filter.</>}
             <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="ml-2 font-bold text-indigo-700 underline">Clear filters and show all</Link>
           </div>
         ) : (
-          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "Pick one domain above, type a role, or open one that students already searched.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? (exp !== null ? `${total} hiring post${total === 1 ? "" : "s"}: ${jobs.filter(stated).length} say they fit your experience, ${jobs.filter((j) => !stated(j)).length} do not mention experience` : q ? `${total} hiring post${total === 1 ? "" : "s"} for “${q}”, best matches first` : `${total} hiring post${total === 1 ? "" : "s"}${active ? ` for “${active.label.replace(/\s*·.*$/, "")}”${cityOk ? ` in ${cityOk.name}` : ""}` : ""}, grouped by field`) : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
+          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "Pick one domain above, type a role, or open one that students already searched.") : `No jobs from the last ${days === 1 ? "24 hours" : `${days} days`} yet. Search for a role to bring new ones.`) : type === "hot" ? (exp !== null ? `${total} hiring post${total === 1 ? "" : "s"}: ${jobs.filter(stated).length} say they fit your experience, ${jobs.filter((j) => !stated(j)).length} do not mention experience` : q ? `${total} hiring post${total === 1 ? "" : "s"} for “${q}”, best matches first` : `${total} hiring post${total === 1 ? "" : "s"}${active ? ` for “${active.label.replace(/\s*·.*$/, "")}”${cityOk ? ` in ${cityOk.name}` : ""}` : ""}, grouped by field`) : `${total} job${total === 1 ? "" : "s"} from the last ${days === 1 ? "24 hours" : `${days} days`}${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
         )}
 
         {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectable} scope={scope} page={page} pages={pages} />}

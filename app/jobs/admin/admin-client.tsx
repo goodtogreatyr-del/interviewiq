@@ -8,7 +8,7 @@ type Source = {
   id: string; kind: string; label: string; actor_id: string; enabled: boolean; only_flagged: boolean;
   input_template: unknown; field_map: unknown; notes: string | null; search_max: number;
 };
-type SavedSearch = { search_key: string; role: string; city: string; times_requested: number; last_requested_at: string };
+type SavedSearch = { search_key: string; role: string; city: string; filters?: string; times_requested: number; last_requested_at: string };
 type Settings = {
   college_id: string; student_visible: boolean; ingest_secret: string; max_age_days: number;
   max_parallel_runs: number; search_student_daily: number; search_college_daily: number; resume_ai_daily: number; hot_max_posts: number; hot_cache_hours: number; hot_daily_cap: number; hot_student_daily: number; email_apply_daily: number;
@@ -48,7 +48,7 @@ export default function AdminClient({ canEdit, interviewer, health }: { canEdit:
   const load = useCallback(async () => {
     const [s, p, st, r] = await Promise.all([
       supabase.from("job_sources").select("*").order("created_at"),
-      supabase.from("job_searches").select("search_key, role, city, times_requested, last_requested_at").order("last_requested_at", { ascending: false }).limit(100),
+      supabase.from("job_searches").select("search_key, role, city, filters, times_requested, last_requested_at").order("last_requested_at", { ascending: false }).limit(100),
       supabase.from("job_settings").select("*").maybeSingle(),
       supabase.from("job_runs").select("id, kind, keyword, trigger, status, items_fetched, jobs_new, jobs_seen, jobs_rejected, error, created_at").order("created_at", { ascending: false }).limit(40)
     ]);
@@ -282,7 +282,7 @@ function ActivityTab({ searches, runs, active, canEdit, busy, onCollect }: { sea
         {searches.length === 0 ? <p className="px-5 pb-5 text-sm text-slate-600">No searches yet. Roles appear here after students press Search.</p> : (
           <div className="overflow-x-auto"><table className="min-w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-600"><tr>{["Role", "City", "Times searched", "Last searched"].map((h) => <th key={h} className="px-5 py-2.5 font-semibold">{h}</th>)}</tr></thead>
-            <tbody>{searches.map((x) => <tr key={x.search_key} className="border-t border-slate-100"><td className="px-5 py-2.5 font-semibold text-slate-900">{x.role}</td><td className="px-5 py-2.5">{x.city || "All of India"}</td><td className="px-5 py-2.5">{x.times_requested}</td><td className="whitespace-nowrap px-5 py-2.5">{when(x.last_requested_at)}</td></tr>)}</tbody>
+            <tbody>{searches.map((x) => <tr key={x.search_key} className="border-t border-slate-100"><td className="px-5 py-2.5 font-semibold text-slate-900">{x.role}{x.filters ? <span className="block text-xs font-normal text-slate-500">{x.filters}</span> : null}</td><td className="px-5 py-2.5">{x.city || "All of India"}</td><td className="px-5 py-2.5">{x.times_requested}</td><td className="whitespace-nowrap px-5 py-2.5">{when(x.last_requested_at)}</td></tr>)}</tbody>
           </table></div>
         )}
       </section>

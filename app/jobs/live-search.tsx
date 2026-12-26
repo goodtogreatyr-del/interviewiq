@@ -14,7 +14,8 @@ const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - ne
 
 // Saved jobs are already on the page. This box asks the portals for what is new, only after the student pressed Search,
 // and adds the new jobs portal by portal. The database decides whether a portal has to be asked at all.
-export default function LiveSearch({ role, city }: { role: string; city: string }) {
+type Ask = { role: string; city: string; company?: string; portal?: string; exp?: number | null; salary?: number | null; days?: number };
+export default function LiveSearch({ role, city, company = "", portal = "", exp = null, salary = null, days = 7 }: Ask) {
   const router = useRouter();
   const [info, setInfo] = useState<State | null>(null);
   const [error, setError] = useState("");
@@ -34,11 +35,11 @@ export default function LiveSearch({ role, city }: { role: string; city: string 
   const ask = useCallback(async (start: boolean) => {
     setError("");
     if (start) setAsked(true);
-    const { data, error: failed } = await createClient().rpc(start ? "job_search_request" : "job_search_status", { p_role: role, p_city: city });
+    const { data, error: failed } = await createClient().rpc(start ? "job_search_request" : "job_search_status", { p_role: role, p_city: city, p_company: company, p_portal: portal, p_exp: exp, p_salary: salary, p_days: days });
     if (!alive.current) return;
     if (failed) { if (start) setError(/^Type a role/.test(failed.message) ? failed.message : "New jobs could not be checked. Saved jobs are shown below."); return; }
     show(data as State);
-  }, [role, city, show]);
+  }, [role, city, company, portal, exp, salary, days, show]);
 
   useEffect(() => {
     alive.current = true;
@@ -62,7 +63,7 @@ export default function LiveSearch({ role, city }: { role: string; city: string 
   const added = info.portals.reduce((n, p) => n + (p.status === "succeeded" ? p.new ?? 0 : 0), 0);
   if (running) return (
     <div role="status" className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950">
-      <p className="font-semibold">Looking for new “{role}” jobs{city && ` in ${city}`}. You can use the saved jobs below while you wait.</p>
+      <p className="font-semibold">Looking for new “{role}” jobs{company && ` at ${company}`}{city && ` in ${city}`}. You can use the saved jobs below while you wait.</p>
       <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">{info.portals.map((p) => { const busy = p.status === "queued" || p.status === "running"; return <li key={p.kind} className="inline-flex items-center gap-1.5">{busy ? <Loader2 size={15} className="animate-spin" /> : p.status === "failed" ? <AlertCircle size={15} className="text-amber-700" /> : <CheckCircle2 size={15} className="text-emerald-700" />}{PORTAL_NAMES[p.kind]}: {busy ? "searching" : p.status === "failed" ? "no answer" : p.status === "succeeded" ? `${p.new ?? 0} new` : "up to date"}</li>; })}</ul>
     </div>
   );
