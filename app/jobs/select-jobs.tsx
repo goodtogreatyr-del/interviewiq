@@ -16,7 +16,8 @@ export function SelectBox({ job, applied, scope }: { job: Picked; applied: boole
 }
 
 // One page holds at most 15 jobs, the most that can be applied to at one time. One press ticks them all, the next unticks.
-export function SelectPage({ jobs, scope, page, pages }: { jobs: Picked[]; scope: string; page: number; pages: number }) {
+// noun: what is ticked ("jobs", or "posts with an email" on the Hot tab)
+export function SelectPage({ jobs, scope, page, pages, noun = "jobs" }: { jobs: Picked[]; scope: string; page: number; pages: number; noun?: string }) {
   const picked = usePicked(scope);
   if (!jobs.length) return null;
   const mine = (id: string) => jobs.some((j) => j.id === id);
@@ -26,9 +27,10 @@ export function SelectPage({ jobs, scope, page, pages }: { jobs: Picked[]; scope
     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 px-4 md:px-5">
       <label className="flex w-fit cursor-pointer items-center gap-3 text-sm font-semibold text-slate-700">
         <input type="checkbox" checked={full} ref={(el) => { if (el) el.indeterminate = here > 0 && !full; }} onChange={() => setPicked(scope, full ? picked.filter((p) => !mine(p.id)) : [...picked, ...jobs.filter((j) => !picked.some((p) => p.id === j.id))])} className={box} />
-        {full ? "Unselect all" : `Select all ${jobs.length} ${jobs.length === 1 ? "job" : "jobs"} on this page`}
+        {full ? "Unselect all" : noun === "jobs" ? `Select all ${jobs.length} ${jobs.length === 1 ? "job" : "jobs"} on this page` : jobs.length > MAX_SELECTED ? `Select the first ${MAX_SELECTED} ${noun}` : `Select all ${jobs.length} ${noun}`}
       </label>
-      {pages > 1 && <span className="text-xs text-slate-500">Page {page} of {pages}. Apply to this page, then go to the next one.</span>}
+      {pages > 1 && noun === "jobs" && <span className="text-xs text-slate-500">Page {page} of {pages}. Apply to this page, then go to the next one.</span>}
+      {noun !== "jobs" && <span className="text-xs text-slate-500">Up to {MAX_SELECTED} at a time. They get your CV by email from your own Gmail.</span>}
     </div>
   );
 }

@@ -14,7 +14,7 @@ export const KINDS: Array<{ id: Kind; label: string }> = [
   { id: "hr", label: "HR interview" },
   { id: "domain", label: "Domain interview" },
   { id: "voice", label: "Voice interview" },
-  { id: "video", label: "Video interview" },
+  { id: "video", label: "Video observations" },
 ];
 export const isKind = (v: unknown): v is Kind => KINDS.some((k) => k.id === v);
 

@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buildGrowth, type ReportInput, type Track } from "@/lib/growth";
+import { domainName } from "@/lib/reports";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+type Session = { interview_type: string; student_id: string; interview_context: Parameters<typeof domainName>[0] };
 type Row = {
   id: string;
   created_at: string;
@@ -12,7 +14,7 @@ type Row = {
   rubric_scores: Record<string, unknown> | null;
   presence_scores: Record<string, unknown> | null;
   recommendations: unknown;
-  interview_sessions: { interview_type: string; student_id: string } | { interview_type: string; student_id: string }[] | null;
+  interview_sessions: Session | Session[] | null;
 };
 
 export async function GET() {
@@ -48,7 +50,7 @@ export async function GET() {
   // Explicit student/college filters plus RLS keep this limited to the signed-in student's own reports.
   const { data, error } = await supabase
     .from("assessment_reports")
-    .select("id, created_at, overall_score, rubric_scores, presence_scores, recommendations, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id)")
+    .select("id, created_at, overall_score, rubric_scores, presence_scores, recommendations, interview_sessions!assessment_reports_interview_id_college_id_fkey!inner(interview_type, student_id, interview_context)")
     .eq("college_id", collegeId)
     .eq("interview_sessions.student_id", profile.id)
     .order("created_at", { ascending: true })
@@ -59,7 +61,7 @@ export async function GET() {
     return NextResponse.json({ error: "Your growth summary could not be loaded. Please try again." }, { status: 500 });
   }
 
-  const reports: ReportInput[] = ((data ?? []) as unknown as Row[]).flatMap((row) => {
+  const reports: Array<ReportInput & { domain: string }> = ((data ?? []) as unknown as Row[]).flatMap((row) => {
     const session = Array.isArray(row.interview_sessions) ? row.interview_sessions[0] : row.interview_sessions;
     if (!session || (session.interview_type !== "HR" && session.interview_type !== "DOMAIN")) return [];
     return [{
@@ -70,8 +72,19 @@ export async function GET() {
       rubric_scores: row.rubric_scores,
       presence_scores: row.presence_scores,
       recommendations: row.recommendations,
+      domain: session.interview_type === "DOMAIN" ? domainName(session.interview_context) ?? "Domain" : "",
     }];
   });
 
-  return NextResponse.json({ growth: buildGrowth(reports) });
+  // HR and Domain interviews are marked differently, and each domain asks different questions, so growth is shown
+  // per kind: HR, all domains together, then each domain on its own.
+  const hr = reports.filter((r) => r.track === "HR");
+  const dom = reports.filter((r) => r.track === "DOMAIN");
+  const names = [...new Set(dom.map((r) => r.domain))].sort();
+  const views = [
+    ...(hr.length ? [{ id: "HR", label: "HR", growth: buildGrowth(hr) }] : []),
+    ...(dom.length ? [{ id: "DOMAIN", label: names.length > 1 ? "All domains" : `Domain: ${names[0]}`, growth: buildGrowth(dom) }] : []),
+    ...(names.length > 1 ? names.map((n) => ({ id: `d:${n}`, label: n, growth: buildGrowth(dom.filter((r) => r.domain === n)) })) : []),
+  ];
+  return NextResponse.json({ growth: buildGrowth(reports), views });
 }

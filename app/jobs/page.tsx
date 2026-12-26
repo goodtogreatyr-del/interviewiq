@@ -73,6 +73,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   }
 
   const q = safe(one(sp.q));
+  const nq = one(sp.type) === "hot" ? "" : safe(one(sp.nq)); // "Narrow down the jobs below": words in the saved jobs
   const city = safe(one(sp.city));
   const category = CATEGORIES.includes(one(sp.category)) ? one(sp.category) : "";
   const portal = REGULAR_PORTALS.includes(one(sp.portal)) ? one(sp.portal) : "";
@@ -102,6 +103,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     if (part === "title") for (const f of titleFilters(words)) qb = qb.or(f);
     else for (const w of words) qb = qb.filter("search_text", "imatch", w);
     if (part === "rest" && words.length) qb = qb.or(notInTitle(words));
+    for (const w of searchWords(nq)) qb = qb.filter("search_text", "imatch", w); // company, skill or any word, all of them
     // hot posts often name no place: they stay, shown after the city matches
     if (cityLike && !cityError) qb = qb.or([...(/\bncr\b/i.test(cityLike) ? NCR : NCR.includes(cityLike) ? [cityLike, "Delhi NCR"] : [cityLike]).map((c) => `city.ilike.%${c}%`), ...(type === "hot" ? ["city.eq.India"] : [])].join(","));
     if (exp !== null && type === "regular") qb = qb.or(`exp_min.is.null,exp_min.lte.${exp}`).or(`exp_max.is.null,exp_max.gte.${exp}`);
@@ -202,23 +204,25 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const byJob = new Map((actions ?? []).map((a) => [a.job_id, a]));
 
   const total = count;
-  const hasFilters = Boolean(q || city || category || portal || exp !== null || minSalary !== null);
+  const hasFilters = Boolean(q || nq || city || category || portal || exp !== null || minSalary !== null);
   const tabTotal = type === "hot" ? hotTotal : regTotal;
   const pages = type === "hot" ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", hk, hq, q, city, category, portal, exp: exp ?? "", salary: minSalary ?? "", sort })) {
+  for (const [k, v] of Object.entries({ type: type === "hot" ? "hot" : "", hk, hq, q, nq, city, category, portal, exp: exp ?? "", salary: minSalary ?? "", sort })) {
     if (v !== "" && v !== "new") params.set(k, String(v));
   }
   const pageHref = (p: number) => `/jobs?${new URLSearchParams([...params, ["page", String(p)]]).toString()}`;
   const without = (key: string) => { const x = new URLSearchParams(params); x.delete(key); const qs = x.toString(); return qs ? `/jobs?${qs}` : "/jobs"; };
   const chips = [
-    q && { key: "q", text: `“${q}”` }, type === "regular" && city && { key: "city", text: city }, portal && { key: "portal", text: PORTALS[portal] }, category && { key: "category", text: FIELD_LABEL[category] },
+    q && { key: "q", text: `“${q}”` }, nq && { key: "nq", text: `with “${nq}”` }, type === "regular" && city && { key: "city", text: city }, portal && { key: "portal", text: PORTALS[portal] }, category && { key: "category", text: FIELD_LABEL[category] },
     exp !== null && { key: "exp", text: exp === 0 ? "Fresher" : `${exp} ${exp === 1 ? "year" : "years"} experience` },
     minSalary !== null && { key: "salary", text: `${minSalary} LPA or more` },
   ].filter(Boolean) as { key: string; text: string }[];
   const { data: past } = type === "regular" ? await supabase.from("job_searches").select("role").order("times_requested", { ascending: false }).limit(200) : { data: null };
   const searched = [...new Set((past ?? []).map((x) => String(x.role)))];
   const { data: mine } = isTeam ? { data: null } : await supabase.from("job_student_actions").select("job_id").eq("applied", true);
+  // hot posts that name an email address: these can get the CV by email, in bulk
+  const emailable = type === "hot" && !isTeam ? jobs.filter((j) => emailsIn(String(j.description ?? "")).length > 0).map((j) => ({ id: j.id as string, title: String(j.title), portal: String(j.portal) })) : [];
   const selectable = type === "regular" && !isTeam ? jobs.filter((j) => !byJob.get(j.id as string)?.applied).map((j) => ({ id: j.id as string, title: String(j.title), portal: String(j.portal) })) : [];
 
   // ticks belong to this search and this page: the next page starts empty, so all its jobs can be ticked
@@ -257,7 +261,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         )}
 
         <JobFilters key={params.toString()} hot={type === "hot"} hk={hk} hq={hq} facets={facets}
-          searched={searched} values={{ q, city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />
+          searched={searched} values={{ q, nq, city, category, portal, exp: exp === null ? "" : String(exp), salary: minSalary === null ? "" : String(minSalary), sort }} />
         {type === "regular" && cityError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{cityError} The city was left out of this search.</p>}
         {chips.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold">
@@ -274,10 +278,11 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             <Link href={type === "hot" ? "/jobs?type=hot" : "/jobs"} className="ml-2 font-bold text-indigo-700 underline">Clear filters and show all</Link>
           </div>
         ) : (
-          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "Pick one domain above, type a role, or open one that students already searched.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? (exp !== null ? `${total} hiring post${total === 1 ? "" : "s"}: ${jobs.filter(stated).length} say they fit your experience, ${jobs.filter((j) => !stated(j)).length} do not mention experience` : q ? `${total} hiring post${total === 1 ? "" : "s"} for “${q}”, best matches first` : `${total} hiring post${total === 1 ? "" : "s"}, grouped by field`) : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
+          <p className="mt-5 text-sm text-slate-500">{total === 0 ? (type === "hot" ? (active ? `No posts saved for “${active.label}” yet. If it says fetching above, they will appear in a minute or two.` : "Pick one domain above, type a role, or open one that students already searched.") : `No jobs from the last ${FRESH_DAYS} days yet. Search for a role to bring new ones.`) : type === "hot" ? (exp !== null ? `${total} hiring post${total === 1 ? "" : "s"}: ${jobs.filter(stated).length} say they fit your experience, ${jobs.filter((j) => !stated(j)).length} do not mention experience` : q ? `${total} hiring post${total === 1 ? "" : "s"} for “${q}”, best matches first` : `${total} hiring post${total === 1 ? "" : "s"}${active ? ` for “${active.label}”${cityOk ? ` in ${cityOk.name}` : ""}` : ""}, grouped by field`) : `${total} job${total === 1 ? "" : "s"} from the last ${FRESH_DAYS} days${exact > 0 && exact < total ? `, ${exact} with “${q}” in the title` : ""}`}</p>
         )}
 
         {type === "regular" && !isTeam && jobs.length > 0 && <SelectPage jobs={selectable} scope={scope} page={page} pages={pages} />}
+        {type === "hot" && !isTeam && emailable.length > 0 && <SelectPage jobs={emailable} scope={scope} page={1} pages={1} noun="posts with an email" />}
         <ul className="mt-3 space-y-3">
           {(jobs ?? []).map((job, idx) => {
             const field = fieldOf(job);

@@ -11,7 +11,7 @@ import { entriesFor, typeText, type ReportEntry, type ReportTab } from "@/lib/re
 const TABS: Array<{ id: ReportTab; label: string; empty: string }> = [
   { id: "HR", label: "HR interviews", empty: "No HR reports yet. They appear here after an HR interview is assessed." },
   { id: "DOMAIN", label: "Domain interviews", empty: "No Domain reports yet. They appear here after a Domain interview is assessed." },
-  { id: "VIDEO", label: "Video interviews", empty: "No video interviews yet. They appear here with the video and its analysis." },
+  { id: "VIDEO", label: "Video observations", empty: "No video observations yet. They appear here, with the video and what the camera showed, after an interview with the camera on." },
 ];
 
 // The one report view of INTERVIEWIQ. A student sees their own; the placement team passes a student id.
@@ -54,7 +54,11 @@ export default function ReportExplorer({ studentId, openInterview, heading, note
   const domains = useMemo(() => [...new Set(full.map(typeText))], [full]);
   const list = useMemo(() => (domain === "all" ? full : full.filter((e) => typeText(e) === domain)), [full, domain]);
   const opened = entries?.find((e) => e.id === open) ?? null;
-  const videos = active === "VIDEO" ? (entries ?? []).filter((e) => e.mode !== "audio") : [];
+  const allVideos = active === "VIDEO" ? (entries ?? []).filter((e) => e.mode !== "audio").sort((a, b) => b.date.localeCompare(a.date)) : [];
+  // video observations are split by interview, just like Domain interviews: HR, then each domain
+  const videoKinds = [...new Set(allVideos.map(typeText))];
+  const videos = domain === "all" ? allVideos : allVideos.filter((e) => typeText(e) === domain);
+  const chips = active === "VIDEO" ? [...new Set([...videoKinds, ...domains])].sort((a, b) => Number(b === "HR") - Number(a === "HR") || a.localeCompare(b)) : domains;
 
   return (
     <section id="my-reports" className="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -72,11 +76,17 @@ export default function ReportExplorer({ studentId, openInterview, heading, note
 
       {error && <p role="alert" className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
       {!entries && !error && <p className="mt-5 text-sm text-slate-500">Loading reports…</p>}
-      {entries && !full.length && !videos.length && <p className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-600">{TABS.find((t) => t.id === active)?.empty}</p>}
+      {entries && !full.length && !allVideos.length && <p className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-600">{TABS.find((t) => t.id === active)?.empty}</p>}
+
+      {active === "VIDEO" && chips.length > 1 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs"><span className="text-slate-500">Show</span>
+          {["all", ...chips].map((d) => <button key={d} type="button" aria-pressed={domain === d} onClick={() => setDomain(d)} className={`rounded-full border px-3 py-1.5 font-semibold ${domain === d ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-slate-200 text-slate-600 hover:border-slate-400"}`}>{d === "all" ? "All" : d}</button>)}
+        </div>
+      )}
 
       {videos.length > 0 && (
         <div className="mt-6">
-          <h3 className="text-base font-bold text-slate-900">Videos</h3>
+          <h3 className="text-base font-bold text-slate-900">Video observations{domain !== "all" ? `: ${domain}` : ""}</h3>
           <p className="mb-3 mt-1 text-xs leading-5 text-slate-500">Open one to watch it and read what the camera showed. Videos are deleted after 15 days; the analysis stays.</p>
           <VideoList list={videos} onChanged={() => void load()} onOpenReport={(e) => setOpen(e.id)} />
         </div>
@@ -84,7 +94,7 @@ export default function ReportExplorer({ studentId, openInterview, heading, note
 
       {full.length > 0 && (
         <>
-          {domains.length > 1 && (
+          {active !== "VIDEO" && domains.length > 1 && (
             <div className="mt-4 flex flex-wrap items-center gap-2 text-xs"><span className="text-slate-500">Show</span>
               {["all", ...domains].map((d) => <button key={d} type="button" aria-pressed={domain === d} onClick={() => setDomain(d)} className={`rounded-full border px-3 py-1.5 font-semibold ${domain === d ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-slate-200 text-slate-600 hover:border-slate-400"}`}>{d === "all" ? "All" : d}</button>)}
             </div>

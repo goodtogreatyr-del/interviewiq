@@ -17,9 +17,12 @@ export default function StudentPortal() {
 
   useEffect(() => {
     const saved = () => setNewReport(true);
+    const practise = () => { setView("practise"); window.setTimeout(() => document.getElementById("student-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40); };
+    window.addEventListener("interviewiq:go-practise", practise);
     window.addEventListener("interviewiq:hr-report-saved", saved);
     window.addEventListener("interviewiq:domain-report-saved", saved);
     return () => {
+      window.removeEventListener("interviewiq:go-practise", practise);
       window.removeEventListener("interviewiq:hr-report-saved", saved);
       window.removeEventListener("interviewiq:domain-report-saved", saved);
     };
