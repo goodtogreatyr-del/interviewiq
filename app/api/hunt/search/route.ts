@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 // Short names people type for big Indian employers, as Apollo knows them
 const ALIASES: Record<string, string> = {
-  hul: "Hindustan Unilever", tcs: "Tata Consultancy Services", "l&t": "Larsen & Toubro", lnt: "Larsen & Toubro", sbi: "State Bank of India",
+  hul: "Unilever", "hindustan unilever": "Unilever", tcs: "Tata Consultancy Services", "l&t": "Larsen & Toubro", lnt: "Larsen & Toubro", sbi: "State Bank of India",
   "m&m": "Mahindra & Mahindra", "p&g": "Procter & Gamble", pg: "Procter & Gamble", "j&j": "Johnson & Johnson", ril: "Reliance Industries",
   iocl: "Indian Oil", bpcl: "Bharat Petroleum", hpcl: "Hindustan Petroleum", ntpc: "NTPC", bhel: "BHEL", hdfc: "HDFC Bank", icici: "ICICI Bank",
   kotak: "Kotak Mahindra Bank", hcl: "HCLTech", "hcl tech": "HCLTech", ey: "EY", kpmg: "KPMG", pwc: "PwC", bcg: "Boston Consulting Group",
