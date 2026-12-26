@@ -173,7 +173,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
     <div className="mt-6">
       <div className="flex flex-wrap gap-2">
         {tabs.map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-slate-300"}`}>{label}</button>
+          <button key={k} onClick={() => setTab(k)} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === k ? "bg-indigo-600 text-white shadow-sm" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-indigo-700 hover:ring-indigo-300"}`}>{label}</button>
         ))}
       </div>
 
