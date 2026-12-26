@@ -33,7 +33,10 @@ export async function POST(request: Request) {
   // Apollo's people search has no company-name filter of its own; a company name in the keywords finds the people
   // who work there ("chairman" + "JIMS" gives the chairmen of the JIMS institutes)
   const keywords = typeof b.keywords === "string" ? b.keywords.trim().slice(0, 120) : "";
-  const company = typeof b.company === "string" ? b.company.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+  // "Wipro Limited" or "XYZ Pvt. Ltd." is stored by Apollo as "Wipro" or "XYZ": the legal ending is left out
+  const company = typeof b.company === "string"
+    ? b.company.replace(/\s+/g, " ").trim().slice(0, 80).replace(/[,.]?\s+(private|pvt\.?|limited|ltd\.?|llp|inc\.?|incorporated|corporation|corp\.?|co\.?)(\s+(private|pvt\.?|limited|ltd\.?))*\.?$/i, "").trim()
+    : "";
   const q = [company, keywords].filter(Boolean).join(" ");
   if (q) body.q_keywords = q;
 
@@ -45,7 +48,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: advanced ? "The “Companies hiring now for these roles” filter is not available on the current plan. Clear that box and search again." : res.error }, { status: 400 });
   }
 
-  const people = [...(res.data.people ?? []), ...(res.data.contacts ?? [])];
+  let found = res.data;
+  let note: string | null = null;
+  // A company name gave nobody with these titles (a small company often has no "CHRO" or "HR Head"):
+  // show the senior people Apollo has at that company instead, and say so
+  const firstTotal = found.total_entries ?? found.pagination?.total_entries ?? (found.people?.length ?? 0) + (found.contacts?.length ?? 0);
+  if (company && firstTotal === 0 && page === 1) {
+    const { person_titles: _t, person_seniorities: _s, ...rest } = body;
+    void _t; void _s;
+    const wide = await apollo<typeof found>(key, "POST", "/mixed_people/api_search", { ...rest, person_seniorities: ["owner", "founder", "c_suite", "partner", "vp", "head", "director"] });
+    const wideTotal = wide.ok ? wide.data.total_entries ?? wide.data.pagination?.total_entries ?? 0 : 0;
+    if (wide.ok && wideTotal > 0) {
+      found = wide.data;
+      note = `Nobody at “${company}” has these job titles in Apollo, so its senior people (founders, CXOs, heads, directors) are shown instead.`;
+    } else {
+      note = `Apollo has no senior people listed for “${company}”${locations.length ? ` in ${locations.join(", ")}` : ""}. Check the spelling, try the short name (for example “TCS”), or set Location to India.`;
+    }
+  }
+  const people = [...(found.people ?? []), ...(found.contacts ?? [])];
   const seen = new Set<string>();
   const unique = people.filter((p) => p?.id && !seen.has(p.id) && seen.add(p.id));
 
@@ -71,6 +91,6 @@ export async function POST(request: Request) {
     };
   });
 
-  const total = res.data.total_entries ?? res.data.pagination?.total_entries ?? out.length;
-  return NextResponse.json({ ok: true, total, page, people: out });
+  const total = found.total_entries ?? found.pagination?.total_entries ?? out.length;
+  return NextResponse.json({ ok: true, total, page, people: out, note });
 }

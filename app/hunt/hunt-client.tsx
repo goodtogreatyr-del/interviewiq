@@ -64,7 +64,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
       const data = await res.json();
       setSearched(true);
       if (!res.ok) { setError(data.error ?? "Search failed."); setPeople([]); return; }
-      setPeople(data.people); setTotal(data.total); setPage(p); setPicked(new Set());
+      setPeople(data.people); setTotal(data.total); setPage(p); setPicked(new Set()); if (data.note) setNote(String(data.note));
       setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
     } catch { setError("Network problem. Please try again."); } finally { setSearching(false); }
   }
@@ -275,7 +275,7 @@ export default function HuntClient({ isLeader, hasKey, keyHint, initialSaved, po
               <button onClick={() => void rank()} disabled={ranking || !saved.length} className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-50">
                 {ranking ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Rank & draft outreach (AI)
               </button>
-              <a href="/api/hunt/export" className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700"><Download size={14} /> Excel</a>
+              <a href="/api/hunt/export" className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700"><Download size={14} /> Excel</a>
             </div>
           </div>
           {saved.length === 0 ? <div className="p-8 text-center text-sm text-slate-500">Nothing saved yet. Search, tick people and click Reveal.</div> : (
